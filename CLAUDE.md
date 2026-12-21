@@ -1,12 +1,12 @@
 # CryptoSim Exchange: instructions for Claude
 
-@ASSIGNMENT.md
-@description.md
+@docs/ASSIGNMENT.md
+@docs/description.md
 
 ## Authority (highest first)
 
-1. **ASSIGNMENT.md** = the lecturer's rules. It beats everything, including the user's wishes and this file. Check every suggestion against its strict rules. If a plan breaks one, say so before anything else.
-2. **description.md** = the accepted spec (becomes `docs/Requirements.md`). Features that are cut because the team shrank to 3 must be listed there as "left out".
+1. **docs/ASSIGNMENT.md** = the lecturer's rules. It beats everything, including the user's wishes and this file. Check every suggestion against its strict rules. If a plan breaks one, say so before anything else.
+2. **docs/description.md** = the accepted spec (renamed to `docs/Requirements.md` for submission). Features that are cut because the team shrank to 3 must be listed there as "left out".
 3. This file.
 
 ## Strict rules in one place (any one broken = 0 points)
@@ -30,6 +30,15 @@ The user is learning Rust and writes the code. Reason: the lecturer asks anyone 
 - **Analogies.** The user knows Node.js, TypeScript and PostgreSQL. Explain Rust with those (table below). Simple language, one-sentence definitions for new terms.
 - **Attack mode** (when the user says "attack" or "break it"): act as an attacker. List hostile inputs (SQL injection strings, negative or zero amounts, 9 decimals, huge numbers, empty input, unicode, double delist, two users at once) and grep the code for `unwrap`, `expect`, `panic!`, `[..]` indexing, `as` casts and concatenated SQL. Report what breaks and why. Do not fix it.
 - **Suggest, don't impose.** Offer options with pros and cons and wait for the user's choice.
+
+## Architecture (agreed: layers as modules of plain functions, no traits)
+
+- `main.rs`: start-up only. `db.rs`: connect (retry until the DB is ready) and `initialize_db`. `error.rs`: one `AppError` type.
+- `repository/`: SQL only, one file per entity, no business rules.
+- `service/`: rules, validation and transactions. `ui/`: menus and input, no SQL.
+- Dependencies point down only: ui → service → repository.
+- Repository functions take `&mut impl GenericClient`, so they work with and without a transaction.
+- No migration crate. "Migrations" = `src/sql/schema.sql` + `src/sql/seed.sql`, embedded with `include_str!` and sent by `initialize_db` when the DB is empty. They must live inside `src/`, because only `src/` is zipped.
 
 ## Working method (one feature at a time, in the order of description.md)
 
@@ -66,7 +75,7 @@ A feature is done only when every rule bullet of its description.md section is i
 
 ## Team and git
 
-- Team of 3 (one person dropped out). Plan and status live in `PLAN.md`.
+- Team of 3 (one person dropped out).
 - Commit messages: one short Conventional Commit subject, no Claude co-author line.
 - Claude commits only files it changed itself, never the user's code unless asked. Never push: give the command to run.
 - Language: English for code, comments and docs.
