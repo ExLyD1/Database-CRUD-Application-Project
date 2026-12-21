@@ -1,98 +1,75 @@
-CREATE TABLE IF NOT EXISTS users(
-    id INT PRIMARY KEY,
-    name TEXT  NOT NUll,
-    balance INT NOT NULL DEFAULT 0 CHECK( balance >= 0)
+-- Units: coin amounts and prices are whole numbers x 10^8 (8 decimals); balances and totals are in cents.
+
+CREATE TABLE users (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL CHECK(name ~ '^[A-Za-z0-9_]{3,20}$'),
+  balance BIGINT NOT NULL DEFAULT 0 CHECK(balance >= 0)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS users_name ON users (lower(name));
+CREATE UNIQUE INDEX users_lower_name_key ON users (lower(name));
 
-/*
-Table users {
-  id int [pk]
-  name text [unique, not null]
-  balance int [not null, default: 0]
-  checks { `balance >= 0` }
-  indexes { `lower(name)` [unique] }
-}
+CREATE TYPE consensus_type AS ENUM ('proof_of_work', 'proof_of_stake');
 
+CREATE TABLE networks (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  label TEXT UNIQUE NOT NULL,
+  code TEXT UNIQUE NOT NULL CHECK(code ~ '^[A-Z]{2,6}$'),
+  consensus consensus_type NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
-Enum consensus_type {
-  proof_of_work
-  proof_of_stake
-}
+CREATE TABLE coins (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  label TEXT UNIQUE NOT NULL,
+  code TEXT UNIQUE NOT NULL CHECK(code ~ '^[A-Z]{2,6}$'),
+  delisted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  network_id BIGINT REFERENCES networks(id) ON DELETE RESTRICT NOT NULL
+);
 
-Table networks {
-  id int [pk]
-  label text [unique, not null]
-  code text [unique, not null]
-  consensus consensus_type [not null]
-  created_at timestamp [not null]
-  checks { `code ~ '^[A-Z]{2,6}$'` }
-}
+CREATE TABLE user_coins (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  amount BIGINT NOT NULL CHECK(amount > 0),
+  user_id BIGINT REFERENCES users(id) ON DELETE CASCADE NOT NULL,
+  coin_id BIGINT REFERENCES coins(id) ON DELETE RESTRICT NOT NULL
+);
 
-Table coins {
-  id int [pk]
-  label text [unique, not null]
-  code text [unique, not null]
-  price int [not null]
-  is_delisted bool [not null, default: false]
-  created_at timestamp [not null]
-  network_id int [ref: > networks.id, not null, delete: 'restrict']
-  checks {
-    `price > 0`
-    `code ~ '^[A-Z]{2,6}$'`
-  }
+CREATE UNIQUE INDEX user_coins_user_id_coin_id_key ON user_coins (user_id, coin_id);
 
-}
+CREATE TABLE coin_prices (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  price BIGINT NOT NULL CHECK(price > 0),
+  valid_from TIMESTAMPTZ NOT NULL DEFAULT now(),
+  coin_id BIGINT REFERENCES coins(id) ON DELETE RESTRICT NOT NULL,
+  UNIQUE (coin_id, valid_from)
+);
 
-Table coin_price_history {
-  id int [pk]
-  coin_id int [ref: > coins.id, not null, delete: 'restrict']
-  old_price int [not null]
-  replaced_at timestamp [not null]
-  checks { `old_price > 0` }
-}
+CREATE TYPE money_type AS ENUM ('deposit', 'withdraw');
 
-Table user_coins {
-  id int [pk]
-  user_id int [ref: > users.id, not null, delete: 'cascade']
-  coin_id int [ref: > coins.id, not null]
-  amount int [not null]
-  indexes { (user_id, coin_id) [unique] }
-  checks { `amount > 0` }
-}
+CREATE TABLE money_transactions (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  type money_type NOT NULL,
+  amount BIGINT NOT NULL CHECK(amount > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id BIGINT REFERENCES users(id) ON DELETE RESTRICT NOT NULL
+);
 
-Enum money_type {
-  deposit
-  withdraw
-}
+CREATE INDEX money_transactions_user_id_created_at_idx ON money_transactions (user_id, created_at DESC);
 
-Table money_transactions {
-  id int [pk]
-  type money_type [not null]
-  amount int [not null]
-  created_at timestamp [not null]
-  user_id int [ref: > users.id, not null, delete: 'restrict']
-  checks { `amount > 0` }
-}
+CREATE TYPE trade_type AS ENUM ('buy', 'sell', 'buy_back');
 
-Enum trade_type {
-  buy
-  sell
-  buy_back
-}
+-- we use total_cents because it is better to have one calculation formula while inserting value, rather than every time repeat it when reading value
+CREATE TABLE trade_transactions (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  type trade_type NOT NULL,
+  amount BIGINT NOT NULL CHECK(amount > 0),
+  price BIGINT NOT NULL CHECK(price > 0),
+  total_cents BIGINT NOT NULL CHECK(total_cents >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id BIGINT REFERENCES users(id) ON DELETE RESTRICT NOT NULL,
+  coin_id BIGINT REFERENCES coins(id) ON DELETE RESTRICT NOT NULL
+);
 
-Table trade_transactions {
-  id int [pk]
-  type trade_type [not null]
-  amount int [not null]
-  token_price int [not null]
-  created_at timestamp [not null]
-  user_id int [ref: > users.id, not null, delete: 'restrict']
-  coin_id int [ref: > coins.id, not null, delete: 'restrict']
-  checks { 
-    `amount > 0`
-    `token_price > 0` 
-  }
-}
-*/
+CREATE INDEX trade_transactions_user_id_created_at_idx ON trade_transactions (user_id, created_at DESC);
+
+CREATE INDEX trade_transactions_coin_id_created_at_idx ON trade_transactions (coin_id, created_at);
