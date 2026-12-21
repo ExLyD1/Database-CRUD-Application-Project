@@ -1,0 +1,13 @@
+services:
+    postgres:
+        image: postgres:16
+        ports:
+            - '5433:5432'
+        environment:
+            - POSTGRES_USER=user
+            - POSTGRES_PASSWORD=password
+            - POSTGRES_DB=cryptosim
+        volumes:
+            - pg_storage:/var/lib/postgresql/data
+volumes:
+    pg_storage:
