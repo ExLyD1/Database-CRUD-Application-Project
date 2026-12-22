@@ -6,5 +6,15 @@ mod service;
 mod ui;
 
 fn main() {
-    println!("Hello, world!");
+
+    let mut client = db::connect();
+    match client {
+        Ok(c) => {
+            println!("Connected successfully!");
+        },
+        Err(e) => {
+            println!("Error happened while connecting: {:?}", e);
+        }
+    }
+    
 }
