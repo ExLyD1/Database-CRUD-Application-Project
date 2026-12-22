@@ -4,7 +4,8 @@ use postgres::error::SqlState;
 pub enum AppError {
     Database(postgres::Error),
     Input(InputError),
-    DuplicateIsbn
+    Io(std::io::Error),
+    InputClosed
 }
 
 #[derive(Debug)]
@@ -19,6 +20,13 @@ impl From<postgres::Error> for AppError {
         map_db_error(e)
     }
 }
+
+impl From<std::io::Error> for AppError {
+    fn from(e: std::io::Error) -> Self {
+        AppError::Io(e)
+    }
+}
+
 
 fn map_db_error(e: postgres::Error) -> AppError {
     let code = e.code();

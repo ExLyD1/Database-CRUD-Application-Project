@@ -8,6 +8,7 @@ mod initialize_db;
 
 fn main() {
 
+
     let mut client = db::connect();
     match client {
         Ok(mut c) => {
