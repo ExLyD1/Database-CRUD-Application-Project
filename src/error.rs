@@ -1,4 +1,5 @@
 use postgres::error::SqlState;
+use std::fmt;
 
 #[derive(Debug)]
 pub enum AppError {
@@ -27,6 +28,28 @@ impl From<std::io::Error> for AppError {
     }
 }
 
+
+// Friendly texts for the user (use `{e}`); `{e:?}` stays for debugging
+impl fmt::Display for InputError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
+            InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
+            InputError::NameTaken => write!(f, "That name is already taken."),
+        }
+    }
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            AppError::Database(_) => write!(f, "A database error happened. Is the database running?"),
+            AppError::Input(e) => write!(f, "{e}"),
+            AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
+            AppError::InputClosed => write!(f, "Input was closed. Bye!"),
+        }
+    }
+}
 
 fn map_db_error(e: postgres::Error) -> AppError {
     let code = e.code();
