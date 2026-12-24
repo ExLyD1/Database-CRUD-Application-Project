@@ -6,7 +6,8 @@ pub enum AppError {
     Database(postgres::Error),
     Input(InputError),
     Io(std::io::Error),
-    InputClosed
+    InputClosed,
+    Balance(BalanceError),
 }
 
 #[derive(Debug)]
@@ -14,6 +15,11 @@ pub enum InputError {
     InvalidName,
     NegativeBalance,
     NameTaken,
+}
+
+#[derive(Debug)]
+pub enum BalanceError {
+    InsufficientMoney
 }
 
 impl From<postgres::Error> for AppError {
@@ -29,13 +35,20 @@ impl From<std::io::Error> for AppError {
 }
 
 
-// Friendly texts for the user (use `{e}`); `{e:?}` stays for debugging
 impl fmt::Display for InputError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
             InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
             InputError::NameTaken => write!(f, "That name is already taken."),
+        }
+    }
+}
+
+impl fmt::Display for BalanceError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            BalanceError::InsufficientMoney => write!(f, "Insufficient money on your balance to procedure the following operation."),
         }
     }
 }
@@ -47,6 +60,7 @@ impl fmt::Display for AppError {
             AppError::Input(e) => write!(f, "{e}"),
             AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
             AppError::InputClosed => write!(f, "Input was closed. Bye!"),
+            AppError::Balance(e) => write!(f, "{e}"),
         }
     }
 }
