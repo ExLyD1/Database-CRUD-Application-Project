@@ -24,10 +24,10 @@ pub enum MoneyOperation {
 }
 
 impl MoneyOperation {
-    fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             MoneyOperation::Deposit => "deposit",
-            MoneyOperation::Deposit => "withdraw",
+            MoneyOperation::Withdraw => "withdraw",
         }
     }
 }

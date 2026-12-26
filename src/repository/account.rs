@@ -27,7 +27,7 @@ pub fn find_user_by_name(client: &mut Client, name: &str) -> Result<Option<User>
     }
 }
 
-pub fn find_user_by_id(client: &mut Client, id: i64) -> Result<Option<User>, AppError> {
+pub fn find_user_by_id<T: GenericClient>(client: &mut T, id: i64) -> Result<Option<User>, AppError> {
     let optional_row = client.query_opt("SELECT id, name, balance FROM users WHERE id = $1", &[&id])?;
 
     match optional_row {
@@ -56,16 +56,15 @@ pub fn list_users(client: &mut Client) -> Result<Vec<User>, AppError> {
     Ok(users)
 }
 
-pub fn update_user_balance(client: &mut Client, user_id: i64, sum: i64, operation_type: MoneyOperation ) -> Result<Option<User>, AppError> {
+pub fn update_user_balance<T: GenericClient>(client: &mut T, user_id: i64, sum: i64, operation_type: MoneyOperation ) -> Result<Option<User>, AppError> {
     let user_result = find_user_by_id(client, user_id)?;
     let Some(mut u) = user_result else {
         return Ok(None);
     };
 
-    let mut tx = client.transaction()?;
     let user = match operation_type {
         MoneyOperation::Deposit => {
-            let tx_row = tx.query_opt("
+            let tx_row = client.query_opt("
             UPDATE users SET balance = balance + $1 WHERE id = $2 RETURNING id, name, balance;
             ", &[&sum, &user_id])?;
             let Some(row) = tx_row else { return Ok(None);};
@@ -80,7 +79,7 @@ pub fn update_user_balance(client: &mut Client, user_id: i64, sum: i64, operatio
             if sum > u.balance {
                 return Err(AppError::Balance(BalanceError::InsufficientMoney));
             }
-            let tx_row = tx.query_opt("
+            let tx_row = client.query_opt("
             UPDATE users SET balance = balance - $1 WHERE id = $2 AND balance >= $1 RETURNING id, name, balance;
             ", &[&sum, &user_id])?;
             let Some(row) = tx_row else { return Ok(None);};
@@ -91,8 +90,6 @@ pub fn update_user_balance(client: &mut Client, user_id: i64, sum: i64, operatio
             }
         }
     };
-
-    tx.commit()?;
 
     return Ok(Some(user));
 
