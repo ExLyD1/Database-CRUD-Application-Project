@@ -195,9 +195,8 @@ The analyst can list the top 5 most traded coins or networks within a given peri
 - The volume of a coin is the total EUR value of all its purchases and sales in the period. The volume of a network is the sum of the volumes of its coins.
 - Buy-backs caused by delisting are not counted, because the users did not choose to trade.
 - The analyst chooses whether coins or networks are listed.
-- There are three ordering criteria: by volume, by number of trades, or by number of different users who traded. Ties are ordered by name.
-- The analyst can restrict the analysis to purchases only or to sales only.
-- For each listed item the name, the volume, the number of trades and the number of different users should be shown. A user who traded several coins of a network is counted once for that network.
+- There are two ordering criteria: by volume or by number of trades. Ties are ordered by name.
+- For each listed item the name, the volume and the number of trades should be shown.
 - Delisted coins are also included if they were traded in the period.
 
 ---
@@ -217,15 +216,16 @@ The analyst can list the 5 coins whose price rose the most and the 5 coins whose
 
 ---
 
-**Biggest profits and losses**
+# Scope of the team of three
 
-The analyst can list the 5 users with the highest and the 5 users with the lowest realized profit.
+The team shrank from 4 to 3 members, so a part of the original specification is left out. The lecturer agreed to this by e-mail, on the condition that every skill stays represented by something that remains.
 
-- The realized profit of a sale or buy-back is the money received minus what the sold coins cost the user.
-- The cost of a sold coin is the average price the user paid for the coins they held at that moment. Each purchase updates this average: (amount held × old average + EUR paid) / (amount held + amount bought). Selling does not change it, and after a user holds none of the coin, the next purchase starts a new average.
-- The realized profit of a user is the sum of the realized profits of all their sales and buy-backs.
-- The analyst can restrict the analysis to one coin and/or to a period (only sales and buy-backs within the period count).
-- A user appears among the highest only with a profit above zero, and among the lowest only with a profit below zero.
-- Users who have no sales or buy-backs are not listed.
-- For each listed user the username, the realized profit and the number of sales (including buy-backs) should be shown.
-- Coins that are still held (unrealized profit) are not considered.
+**Kept:** everything above (networks, coins, prices, accounts, deposit and withdraw, buy and sell, portfolio, transaction history, top coins by trading volume, top gainers and losers).
+
+**Left out:**
+
+- **Biggest profits and losses** (the whole analyst feature). It needed the moving average purchase price and the realized profit per sale. Aggregation over periods is still shown by the two analysis features that remain.
+
+**Simplified:**
+
+- **Top coins by trading volume** has only two ordering criteria (volume and number of trades). The ordering by the number of different users, the number of different users in the output, and the purchases-only / sales-only filter are left out.
