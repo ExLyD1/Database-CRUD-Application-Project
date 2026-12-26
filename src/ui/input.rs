@@ -1,5 +1,6 @@
-use crate::error::AppError;
+use crate::error::{AppError, InputError};
 use std::io::{self, Write};
+use crate::service::money::parse_eur;
 
 pub fn read_text(prompt: &str) -> Result<String, AppError> {
     print!("{}", prompt);
@@ -34,4 +35,15 @@ pub fn read_i64(prompt: &str) -> Result<i64, AppError> {
             Err(_) => println!("Please type a whole number."),
         }
     }
- }
+}
+
+pub fn read_eur(prompt: &str) -> Result<i64, AppError> {
+    loop {
+        let text = read_text(prompt)?;
+
+        match parse_eur(&text) {
+            Some(n) => return Ok(n),
+            None => println!("{}", InputError::InvalidAmount),
+        }
+    }
+}

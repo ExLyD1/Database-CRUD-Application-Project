@@ -15,6 +15,7 @@ pub enum InputError {
     InvalidName,
     NegativeBalance,
     NameTaken,
+    InvalidAmount,
 }
 
 #[derive(Debug)]
@@ -41,6 +42,7 @@ impl fmt::Display for InputError {
             InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
             InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
             InputError::NameTaken => write!(f, "That name is already taken."),
+            InputError::InvalidAmount => write!(f, "Enter a positive amount with at most 2 decimals, like 5 or 12.50")
         }
     }
 }

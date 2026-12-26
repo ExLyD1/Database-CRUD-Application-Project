@@ -2,7 +2,7 @@ use crate::error::AppError;
 use crate::error::BalanceError;
 use crate::model::User;
 use crate::ui::input::read_choice;
-use crate::ui::input::read_i64;
+use crate::ui::input::read_eur;
 use crate::service::money::{deposit, withdraw};
 use crate::model::MoneyOperation;
 use postgres::Client;
@@ -23,7 +23,7 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
             1 => println!("Balance: {} EUR", format_eur(user.balance)),
             2 => {
                 println!("Your balance is: {} EUR.", format_eur(user.balance));
-                let sum = read_i64("Enter deposit sum: ")?;
+                let sum = read_eur("Enter deposit sum: ")?;
                 let deposit_result = deposit(client, user.id, sum );
                 match deposit_result {
                     Ok(Some(u)) => {
@@ -38,7 +38,7 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
             },
             3 => {
                 println!("Your balance is: {} EUR.", format_eur(user.balance));
-                let sum = read_i64("Enter withdraw sum: ")?;
+                let sum = read_eur("Enter withdraw sum: ")?;
                 let withdraw_result = withdraw(client, user.id, sum );
 
                 match withdraw_result {
