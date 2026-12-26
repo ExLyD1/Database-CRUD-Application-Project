@@ -58,7 +58,7 @@ pub fn list_users(client: &mut Client) -> Result<Vec<User>, AppError> {
 
 pub fn update_user_balance<T: GenericClient>(client: &mut T, user_id: i64, sum: i64, operation_type: MoneyOperation ) -> Result<Option<User>, AppError> {
     let user_result = find_user_by_id(client, user_id)?;
-    let Some(mut u) = user_result else {
+    let Some(u) = user_result else {
         return Ok(None);
     };
 
