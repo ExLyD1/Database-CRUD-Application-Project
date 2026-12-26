@@ -1,11 +1,13 @@
 use postgres::error::SqlState;
+use std::fmt;
 
 #[derive(Debug)]
 pub enum AppError {
     Database(postgres::Error),
     Input(InputError),
     Io(std::io::Error),
-    InputClosed
+    InputClosed,
+    Balance(BalanceError),
 }
 
 #[derive(Debug)]
@@ -13,6 +15,14 @@ pub enum InputError {
     InvalidName,
     NegativeBalance,
     NameTaken,
+    InvalidAmount,
+    InvalidDate,
+    InvalidPeriod,
+}
+
+#[derive(Debug)]
+pub enum BalanceError {
+    InsufficientMoney
 }
 
 impl From<postgres::Error> for AppError {
@@ -28,12 +38,49 @@ impl From<std::io::Error> for AppError {
 }
 
 
+impl fmt::Display for InputError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
+            InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
+            InputError::NameTaken => write!(f, "That name is already taken."),
+            InputError::InvalidAmount => write!(f, "Enter a positive amount with at most 2 decimals, like 5 or 12.50"),
+            InputError::InvalidDate => write!(f, "Enter a real date in the format YYYY-MM-DD, like 2026-12-26."),
+            InputError::InvalidPeriod => write!(f, "The 'from' date must not be after the 'to' date.")
+        }
+    }
+}
+
+impl fmt::Display for BalanceError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            BalanceError::InsufficientMoney => write!(f, "Insufficient money on your balance to procedure the following operation."),
+        }
+    }
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            AppError::Database(_) => write!(f, "A database error happened. Is the database running?"),
+            AppError::Input(e) => write!(f, "{e}"),
+            AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
+            AppError::InputClosed => write!(f, "Input was closed. Bye!"),
+            AppError::Balance(e) => write!(f, "{e}"),
+        }
+    }
+}
+
 fn map_db_error(e: postgres::Error) -> AppError {
     let code = e.code();
     if code == Some(&SqlState::UNIQUE_VIOLATION) {
         AppError::Input(InputError::NameTaken)
     } else if code == Some(&SqlState::CHECK_VIOLATION) {
         AppError::Input(InputError::InvalidName)
+    } else if code == Some(&SqlState::DATETIME_FIELD_OVERFLOW)
+        || code == Some(&SqlState::INVALID_DATETIME_FORMAT)
+    {
+        AppError::Input(InputError::InvalidDate)
     } else {
         AppError::Database(e)
     }

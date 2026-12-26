@@ -7,9 +7,10 @@ pub fn connect() -> Result<Client, AppError> {
         NoTls
     ); 
     let mut client = match connect {
-        Ok(c) => Ok(c),
-        Err(e) => Err(AppError::Database(e))
+        Ok(c) => c,
+        Err(e) => return Err(AppError::Database(e)),
     };
-
-    client
+    client.batch_execute("SET TIME ZONE 'Etc/GMT-1'")?;
+    
+    Ok(client)
 }
