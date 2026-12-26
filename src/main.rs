@@ -1,36 +1,26 @@
 mod db;
 mod error;
+mod initialize_db;
 mod model;
 mod repository;
 mod service;
 mod ui;
-mod initialize_db;
 
 fn main() {
-
-    let mut client = db::connect();
+    let client = db::connect();
     match client {
         Ok(mut c) => {
             if let Err(e) = initialize_db::initialize_db(&mut c) {
-                println!("Cannot initialize db: {e:?}");
+                println!("Cannot initialize db: {e}");
                 return;
             }
-            
-            println!("Connected successfully!");
-            
-            match repository::account::insert_user(&mut c, "alice") {
-                Ok(id) => println!("created user {id}"),
-                Err(e) => println!("insert failde: {e:?}"),
+
+            if let Err(e) = ui::main_menu::main_menu(&mut c) {
+                println!("Error: {e}");
             }
-
-            
-
-        },
+        }
         Err(e) => {
-            println!("Error happened while connecting: {:?}", e);
+            println!("Cannot connect to the database: {e}");
         }
     }
-
-
-    
 }

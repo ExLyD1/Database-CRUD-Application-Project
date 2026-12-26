@@ -1,18 +1,33 @@
-struct User {
-    id: i64,
-    name: String,
-    balance: i64,
+#[derive(Debug)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub balance: i64,
 }
 
-enum ConsensusType {
+pub enum ConsensusType {
     ProofOfWork,
     ProofOfStake,
 }
 
-struct Network {
-    id: i64,
-    label: String,
-    code: String,
-    consensus: ConsensusType,
-    created_at: String,
+pub struct Network {
+    pub id: i64,
+    pub label: String,
+    pub code: String,
+    pub consensus: ConsensusType,
+    pub created_at: String,
+}
+
+pub enum MoneyOperation {
+    Deposit,
+    Withdraw
+}
+
+impl MoneyOperation {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MoneyOperation::Deposit => "deposit",
+            MoneyOperation::Withdraw => "withdraw",
+        }
+    }
 }
