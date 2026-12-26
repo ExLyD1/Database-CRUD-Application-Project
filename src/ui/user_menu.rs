@@ -1,10 +1,8 @@
 use crate::error::AppError;
-use crate::error::BalanceError;
 use crate::model::User;
 use crate::ui::input::read_choice;
 use crate::ui::input::read_eur;
 use crate::service::money::{deposit, withdraw};
-use crate::model::MoneyOperation;
 use postgres::Client;
 
 fn format_eur(cents: i64) -> String {
@@ -27,10 +25,11 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
                 let deposit_result = deposit(client, user.id, sum );
                 match deposit_result {
                     Ok(Some(u)) => {
-                        println!("You deposited {} successfully! \nNow your balance is: {} EUR.", sum, format_eur(u.balance));
+                        println!("You deposited {} EUR successfully! \nNow your balance is: {} EUR.", format_eur(sum), format_eur(u.balance));
                         user.balance = u.balance;
                     },
                     Ok(None) => println!("User was not found."),
+                    Err(AppError::Input(e)) => println!("{e}"),
                     Err(AppError::Balance(e)) => println!("{e}"),
                     Err(other) => return Err(other), 
                 }
@@ -43,10 +42,11 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
 
                 match withdraw_result {
                     Ok(Some(u)) => {
-                        println!("You withdrawed {} successfully! \nNow your balance is: {} EUR.", sum, format_eur(u.balance));
+                        println!("You withdrew {} EUR successfully! \nNow your balance is: {} EUR.", format_eur(sum), format_eur(u.balance));
                         user.balance = u.balance;
                     },
                     Ok(None) => println!("User not found."),
+                    Err(AppError::Input(e)) => println!("{e}"),
                     Err(AppError::Balance(e)) => println!("{e}"),
                     Err(other) => return Err(other), 
                 }
