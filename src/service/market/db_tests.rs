@@ -45,3 +45,45 @@ fn network_counts_and_order() -> Result<(), AppError> {
         "Incorrect order or network counts",
     )
 }
+
+fn seed_coin(db: &mut Client) -> Result<i64, AppError> {
+    add_network(db, "Aurora", "AUR", true)?;
+    let rows = networks(db)?;
+    let n = rows.first().ok_or(AppError::Market("Missing network"))?;
+    add_coin(db, "Sunrise", "SUN", n.id, 100_000_000)?;
+    Ok(n.id)
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn initial_price_and_constraints() -> Result<(), AppError> {
+    let mut client = isolated_db()?;
+    let db = &mut client;
+    let network = seed_coin(db)?;
+    check(
+        add_coin(db, "Sunrise", "ABC", network, 1).is_err(),
+        "Duplicate name accepted",
+    )?;
+    check(
+        add_coin(db, "Other", "SUN", network, 1).is_err(),
+        "Duplicate symbol accepted",
+    )?;
+    check(
+        add_coin(db, "Missing", "NEW", -1, 100).is_err(),
+        "Accepted a missing network",
+    )?;
+    check(
+        add_coin(db, "Invalid", "INV", network, 0).is_err(),
+        "Accepted a zero initial price",
+    )?;
+
+    let valid: bool = db
+        .query_one(
+            "SELECT count(*)=1 AND bool_and(c.code='SUN' AND c.delisted_at IS NULL
+          AND p.price=100000000 AND p.valid_from=c.created_at)
+         FROM coins c LEFT JOIN coin_prices p ON p.coin_id=c.id",
+            &[],
+        )?
+        .try_get(0)?;
+    check(valid, "Wrong initial price or status")
+}

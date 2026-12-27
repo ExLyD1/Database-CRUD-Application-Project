@@ -1,6 +1,6 @@
 use crate::error::{AppError, InputError};
 use crate::model::{ConsensusType, Network};
-use crate::service::market;
+use crate::service::market::{self, format_price, parse_price};
 use crate::ui::input::{read_choice, read_text};
 use postgres::Client;
 
@@ -9,10 +9,12 @@ pub fn menu(db: &mut Client) -> Result<(), AppError> {
         println!("\n=== Market | Admin ===");
         println!("1. Add network");
         println!("2. List networks");
+        println!("3. Add coin");
         println!("0. Back");
-        let result = match read_choice("Your input: ", 0, 2)? {
+        let result = match read_choice("Your input: ", 0, 3)? {
             1 => add_network(db),
             2 => list_networks(db),
+            3 => add_coin(db),
             _ => return Ok(()),
         };
         match result {
@@ -31,6 +33,16 @@ pub fn menu(db: &mut Client) -> Result<(), AppError> {
             }
             Err(other) => return Err(other),
         }
+    }
+}
+
+fn price(prompt: &str) -> Result<i64, AppError> {
+    loop {
+        let text = read_text(prompt)?;
+        if let Some(value) = parse_price(&text) {
+            return Ok(value);
+        }
+        println!("Use a positive EUR price with up to 8 decimals, for example 0.125.");
     }
 }
 
@@ -70,5 +82,41 @@ fn print_networks(items: &[Network]) {
 
 fn list_networks(db: &mut Client) -> Result<(), AppError> {
     print_networks(&market::networks(db)?);
+    Ok(())
+}
+
+fn choice(prompt: &str, count: usize) -> Result<usize, AppError> {
+    let max = i64::try_from(count).map_err(|_| AppError::Market("Too many entries."))?;
+    usize::try_from(read_choice(prompt, 0, max)?)
+        .map_err(|_| AppError::Market("Invalid selection."))
+}
+
+fn pick_network(db: &mut Client, required: bool) -> Result<Option<i64>, AppError> {
+    let items = market::networks(db)?;
+    print_networks(&items);
+    if items.is_empty() {
+        return Ok(None);
+    }
+    let prompt = if required {
+        "Network number (0 cancels): "
+    } else {
+        "Network number (0 for all): "
+    };
+    let index = choice(prompt, items.len())?;
+    Ok(index
+        .checked_sub(1)
+        .and_then(|i| items.get(i))
+        .map(|n| n.id))
+}
+
+fn add_coin(db: &mut Client) -> Result<(), AppError> {
+    let Some(network) = pick_network(db, true)? else {
+        return Ok(());
+    };
+    let label = read_text("Coin name: ")?;
+    let code = read_text("Symbol (2-6 uppercase letters): ")?;
+    let initial = price("Initial price in EUR: ")?;
+    market::add_coin(db, &label, &code, network, initial)?;
+    println!("{code} is active at {} EUR.", format_price(initial));
     Ok(())
 }

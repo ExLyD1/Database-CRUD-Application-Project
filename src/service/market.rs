@@ -1,6 +1,9 @@
 use crate::{error::AppError, model::Network, repository::market};
 use postgres::Client;
 
+mod value;
+pub use value::{format_price, parse_price};
+
 pub fn networks(db: &mut Client) -> Result<Vec<Network>, AppError> {
     market::networks(db)
 }
@@ -31,6 +34,20 @@ pub fn add_network(db: &mut Client, label: &str, code: &str, stake: bool) -> Res
             "proof_of_work"
         },
     )
+}
+
+pub fn add_coin(
+    db: &mut Client,
+    label: &str,
+    code: &str,
+    network: i64,
+    price: i64,
+) -> Result<(), AppError> {
+    validate(label, code)?;
+    if price <= 0 {
+        return Err(AppError::Market("Price must be positive."));
+    }
+    market::insert_coin(db, label.trim(), code, network, price)
 }
 
 #[cfg(test)]

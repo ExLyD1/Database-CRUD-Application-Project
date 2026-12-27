@@ -45,3 +45,20 @@ pub fn insert_network(
     )?;
     Ok(())
 }
+
+pub fn insert_coin(
+    db: &mut impl GenericClient,
+    label: &str,
+    code: &str,
+    network: i64,
+    price: i64,
+) -> Result<(), AppError> {
+    db.execute(
+        "WITH added AS (
+          INSERT INTO coins(label,code,network_id) VALUES ($1,$2,$3) RETURNING id,created_at
+        )
+        INSERT INTO coin_prices(coin_id,price,valid_from) SELECT id,$4::bigint,created_at FROM added",
+        &[&label, &code, &network, &price],
+    )?;
+    Ok(())
+}
