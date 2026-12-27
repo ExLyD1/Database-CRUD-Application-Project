@@ -1,5 +1,9 @@
-use crate::{error::AppError, repository::market};
+use crate::{error::AppError, model::Network, repository::market};
 use postgres::Client;
+
+pub fn networks(db: &mut Client) -> Result<Vec<Network>, AppError> {
+    market::networks(db)
+}
 
 fn validate(label: &str, code: &str) -> Result<(), AppError> {
     if label.trim().is_empty() || label.chars().any(char::is_control) {
@@ -79,3 +83,6 @@ mod database_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod db_tests;

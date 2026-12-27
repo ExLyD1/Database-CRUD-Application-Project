@@ -11,6 +11,8 @@ pub enum ConsensusType {
 }
 
 pub struct Network {
+    pub active: i64,
+    pub delisted: i64,
     pub id: i64,
     pub label: String,
     pub code: String,
