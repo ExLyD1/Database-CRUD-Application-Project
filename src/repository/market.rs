@@ -92,3 +92,26 @@ pub fn coins(
         })
         .collect()
 }
+
+// Each price change, trade and delisting takes this same lock first.
+// Read the price in a separate statement to see changes committed while waiting.
+pub fn lock_active(db: &mut impl GenericClient, id: i64) -> Result<(), AppError> {
+    if db
+        .query_opt(
+            "SELECT id FROM coins WHERE id=$1 AND delisted_at IS NULL FOR UPDATE",
+            &[&id],
+        )?
+        .is_none()
+    {
+        return Err(AppError::Market("This coin is no longer active."));
+    }
+    Ok(())
+}
+
+pub fn insert_price(db: &mut impl GenericClient, id: i64, price: i64) -> Result<(), AppError> {
+    db.execute(
+        "INSERT INTO coin_prices(coin_id,price,valid_from) VALUES($1,$2,clock_timestamp())",
+        &[&id, &price],
+    )?;
+    Ok(())
+}

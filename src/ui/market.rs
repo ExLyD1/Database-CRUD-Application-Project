@@ -11,12 +11,14 @@ pub fn menu(db: &mut Client) -> Result<(), AppError> {
         println!("2. List networks");
         println!("3. Add coin");
         println!("4. List or search coins");
+        println!("5. Set price");
         println!("0. Back");
-        let result = match read_choice("Your input: ", 0, 4)? {
+        let result = match read_choice("Your input: ", 0, 5)? {
             1 => add_network(db),
             2 => list_networks(db),
             3 => add_coin(db),
             4 => list_coins(db),
+            5 => set_price(db),
             _ => return Ok(()),
         };
         match result {
@@ -152,5 +154,25 @@ fn list_coins(db: &mut Client) -> Result<(), AppError> {
         _ => None,
     };
     print_coins(&market::coins(db, &search, network, status)?);
+    Ok(())
+}
+
+fn pick_active(db: &mut Client) -> Result<Option<Coin>, AppError> {
+    let search = read_text("Search active coins by name or symbol (Enter for all): ")?;
+    let items = market::coins(db, &search, None, Some(true))?;
+    print_coins(&items);
+    if items.is_empty() {
+        return Ok(None);
+    }
+    let number = choice("Coin number (0 cancels): ", items.len())?;
+    Ok(number.checked_sub(1).and_then(|i| items.into_iter().nth(i)))
+}
+
+fn set_price(db: &mut Client) -> Result<(), AppError> {
+    if let Some(c) = pick_active(db)? {
+        let new = price("New price in EUR: ")?;
+        market::set_price(db, c.id, new)?;
+        println!("{} now costs {} EUR.", c.code, format_price(new));
+    }
     Ok(())
 }

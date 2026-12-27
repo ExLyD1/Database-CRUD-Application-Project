@@ -63,6 +63,17 @@ pub fn coins(
     market::coins(db, search, network, active)
 }
 
+pub fn set_price(db: &mut Client, id: i64, price: i64) -> Result<(), AppError> {
+    if price <= 0 {
+        return Err(AppError::Market("Price must be positive."));
+    }
+    let mut tx = db.transaction()?;
+    market::lock_active(&mut tx, id)?;
+    market::insert_price(&mut tx, id, price)?;
+    tx.commit()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::validate;

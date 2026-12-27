@@ -118,3 +118,35 @@ fn search_and_filter() -> Result<(), AppError> {
         "Active coin appeared in delisted list",
     )
 }
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn price_history() -> Result<(), AppError> {
+    let mut db = isolated_db()?;
+    seed_coin(&mut db)?;
+    let items = coins(&mut db, "SUN", None, Some(true))?;
+    let id = items.first().ok_or(AppError::Market("Coin missing"))?.id;
+    check(set_price(&mut db, id, 0).is_err(), "Invalid price accepted")?;
+    set_price(&mut db, id, 123_456_789)?;
+    let rows = coins(&mut db, "SUN", None, None)?;
+    check(
+        rows.first().is_some_and(|c| c.price == 123_456_789),
+        "Wrong current price",
+    )?;
+    db.execute(
+        "UPDATE coins SET delisted_at=clock_timestamp() WHERE id=$1",
+        &[&id],
+    )?;
+    check(
+        set_price(&mut db, id, 50).is_err(),
+        "Price changed after delisting",
+    )?;
+    let valid: bool = db
+        .query_one(
+            "SELECT count(*)=2 AND min(price)=100000000 AND max(price)=123456789
+         FROM coin_prices WHERE coin_id=$1",
+            &[&id],
+        )?
+        .try_get(0)?;
+    check(valid, "Price history changed")
+}
