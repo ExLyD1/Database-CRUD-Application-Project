@@ -1,5 +1,5 @@
 use crate::error::{AppError, InputError};
-use crate::model::{ConsensusType, Network};
+use crate::model::{Coin, ConsensusType, Network};
 use crate::service::market::{self, format_price, parse_price};
 use crate::ui::input::{read_choice, read_text};
 use postgres::Client;
@@ -10,11 +10,13 @@ pub fn menu(db: &mut Client) -> Result<(), AppError> {
         println!("1. Add network");
         println!("2. List networks");
         println!("3. Add coin");
+        println!("4. List or search coins");
         println!("0. Back");
-        let result = match read_choice("Your input: ", 0, 3)? {
+        let result = match read_choice("Your input: ", 0, 4)? {
             1 => add_network(db),
             2 => list_networks(db),
             3 => add_coin(db),
+            4 => list_coins(db),
             _ => return Ok(()),
         };
         match result {
@@ -118,5 +120,37 @@ fn add_coin(db: &mut Client) -> Result<(), AppError> {
     let initial = price("Initial price in EUR: ")?;
     market::add_coin(db, &label, &code, network, initial)?;
     println!("{code} is active at {} EUR.", format_price(initial));
+    Ok(())
+}
+
+fn print_coins(items: &[Coin]) {
+    if items.is_empty() {
+        println!("No matching coins.");
+        return;
+    }
+    println!("   Symbol | Network | Status   | Price in EUR | Name");
+    for (i, c) in items.iter().enumerate() {
+        let status = if c.active { "Active" } else { "Delisted" };
+        println!(
+            "{:>2} {:<6} | {:<7} | {:<8} | {:>12} | {}",
+            i + 1,
+            c.code,
+            c.network,
+            status,
+            format_price(c.price),
+            c.label
+        );
+    }
+}
+
+fn list_coins(db: &mut Client) -> Result<(), AppError> {
+    let search = read_text("Name or symbol (Enter for all): ")?;
+    let network = pick_network(db, false)?;
+    let status = match read_choice("0. All   1. Active   2. Delisted: ", 0, 2)? {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    };
+    print_coins(&market::coins(db, &search, network, status)?);
     Ok(())
 }

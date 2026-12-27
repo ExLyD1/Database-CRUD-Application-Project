@@ -1,6 +1,6 @@
 use crate::{
     error::AppError,
-    model::{ConsensusType, Network},
+    model::{Coin, ConsensusType, Network},
 };
 use postgres::GenericClient;
 
@@ -61,4 +61,34 @@ pub fn insert_coin(
         &[&label, &code, &network, &price],
     )?;
     Ok(())
+}
+
+pub fn coins(
+    db: &mut impl GenericClient,
+    search: &str,
+    network: Option<i64>,
+    active: Option<bool>,
+) -> Result<Vec<Coin>, AppError> {
+    let rows = db.query(
+        "SELECT c.id,c.code,c.label,n.code AS network,c.delisted_at IS NULL AS active,
+               (SELECT price FROM coin_prices WHERE coin_id=c.id ORDER BY valid_from DESC LIMIT 1) AS price
+        FROM coins c JOIN networks n ON n.id=c.network_id
+        WHERE (strpos(lower(c.code),lower($1))>0 OR strpos(lower(c.label),lower($1))>0)
+          AND ($2::bigint IS NULL OR n.id=$2)
+          AND ($3::boolean IS NULL OR (c.delisted_at IS NULL)=$3)
+        ORDER BY c.label",
+        &[&search, &network, &active],
+    )?;
+    rows.into_iter()
+        .map(|r| {
+            Ok(Coin {
+                id: r.try_get("id")?,
+                code: r.try_get("code")?,
+                label: r.try_get("label")?,
+                network: r.try_get("network")?,
+                active: r.try_get("active")?,
+                price: r.try_get("price")?,
+            })
+        })
+        .collect()
 }

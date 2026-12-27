@@ -87,3 +87,34 @@ fn initial_price_and_constraints() -> Result<(), AppError> {
         .try_get(0)?;
     check(valid, "Wrong initial price or status")
 }
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn search_and_filter() -> Result<(), AppError> {
+    let mut client = isolated_db()?;
+    let db = &mut client;
+    let network = seed_coin(db)?;
+    let all = coins(db, "RiSe", Some(network), Some(true))?;
+    let c = all.first().ok_or(AppError::Market("No matching coin"))?;
+    check(
+        c.price == 100_000_000 && c.code == "SUN",
+        "Incorrect initial price",
+    )?;
+    check(
+        coins(db, "%", None, None)?.is_empty(),
+        "Wildcard search was not literal",
+    )?;
+    check(
+        coins(db, "su", None, Some(true))?.len() == 1,
+        "Symbol search failed",
+    )?;
+    check(
+        coins(db, "", Some(-1), None)?.is_empty(),
+        "Network filter failed",
+    )?;
+
+    check(
+        coins(db, "", None, Some(false))?.is_empty(),
+        "Active coin appeared in delisted list",
+    )
+}
