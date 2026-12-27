@@ -18,7 +18,8 @@ pub fn main_menu(client: &mut Client) -> Result<(), AppError> {
                     user_menu(client, &mut user)?;
                 }
             }
-            2 | 3 => println!("Coming soon... the developers are still on a coffee break."),
+            2 => crate::ui::market::menu(client)?,
+            3 => println!("Coming soon... the developers are still on a coffee break."),
             _ => {
                 println!("Bye!");
                 return Ok(());

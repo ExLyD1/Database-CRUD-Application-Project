@@ -7,6 +7,7 @@ pub enum AppError {
     Input(InputError),
     Io(std::io::Error),
     InputClosed,
+    Market(&'static str),
     Balance(BalanceError),
 }
 
@@ -65,6 +66,7 @@ impl fmt::Display for AppError {
             AppError::Database(_) => write!(f, "A database error happened. Is the database running?"),
             AppError::Input(e) => write!(f, "{e}"),
             AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
+            AppError::Market(message) => write!(f, "{message}"),
             AppError::InputClosed => write!(f, "Input was closed. Bye!"),
             AppError::Balance(e) => write!(f, "{e}"),
         }
