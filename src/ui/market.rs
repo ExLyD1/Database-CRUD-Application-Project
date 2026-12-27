@@ -12,13 +12,15 @@ pub fn menu(db: &mut Client) -> Result<(), AppError> {
         println!("3. Add coin");
         println!("4. List or search coins");
         println!("5. Set price");
+        println!("6. Delist coin");
         println!("0. Back");
-        let result = match read_choice("Your input: ", 0, 5)? {
+        let result = match read_choice("Your input: ", 0, 6)? {
             1 => add_network(db),
             2 => list_networks(db),
             3 => add_coin(db),
             4 => list_coins(db),
             5 => set_price(db),
+            6 => delist(db),
             _ => return Ok(()),
         };
         match result {
@@ -173,6 +175,20 @@ fn set_price(db: &mut Client) -> Result<(), AppError> {
         let new = price("New price in EUR: ")?;
         market::set_price(db, c.id, new)?;
         println!("{} now costs {} EUR.", c.code, format_price(new));
+    }
+    Ok(())
+}
+
+fn delist(db: &mut Client) -> Result<(), AppError> {
+    if let Some(c) = pick_active(db)? {
+        println!(
+            "Permanently delist {} and buy back all holdings at the latest price?",
+            c.code
+        );
+        if read_choice("1. Confirm   0. Cancel: ", 0, 1)? == 1 {
+            let count = market::delist(db, c.id)?;
+            println!("{} delisted. Buy-backs recorded: {count}.", c.code);
+        }
     }
     Ok(())
 }

@@ -150,3 +150,75 @@ fn price_history() -> Result<(), AppError> {
         .try_get(0)?;
     check(valid, "Price history changed")
 }
+
+fn fixture(db: &mut Client) -> Result<i64, AppError> {
+    seed_coin(db)?;
+    let items = coins(db, "SUN", None, Some(true))?;
+    let c = items.first().ok_or(AppError::Market("Coin missing"))?;
+    set_price(db, c.id, 1_234_567_890)?;
+    db.batch_execute(
+        "INSERT INTO users(name,balance) VALUES ('Ada',100),('Lin',200);
+        INSERT INTO user_coins(user_id,coin_id,amount)
+        SELECT u.id,c.id,CASE WHEN u.name='Ada' THEN 150000000 ELSE 1 END
+        FROM users u CROSS JOIN coins c;",
+    )?;
+    Ok(c.id)
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn market_lifecycle() -> Result<(), AppError> {
+    let mut db = isolated_db()?;
+    let id = fixture(&mut db)?;
+    check(delist(&mut db, id)? == 2, "Expected two buy-backs")?;
+    check(delist(&mut db, id).is_err(), "Double delisting succeeded")?;
+    check(
+        set_price(&mut db, id, 1).is_err(),
+        "Changed a delisted price",
+    )?;
+    let items = coins(&mut db, "sun", None, Some(false))?;
+    check(
+        items.first().is_some_and(|c| c.price == 1_234_567_890),
+        "Missing final price",
+    )?;
+    check(
+        networks(&mut db)?
+            .first()
+            .is_some_and(|n| n.active == 0 && n.delisted == 1),
+        "Incorrect counts",
+    )?;
+    let ok: bool = db
+        .query_one(
+            "SELECT
+        (SELECT count(*) FROM coin_prices)=2
+        AND (SELECT balance FROM users WHERE name='Ada')=1951
+        AND (SELECT balance FROM users WHERE name='Lin')=200
+        AND (SELECT count(*) FROM user_coins)=0
+        AND (SELECT count(*) FROM trade_transactions WHERE type='buy_back' AND price=1234567890)=2
+        AND (SELECT sum(total_cents) FROM trade_transactions)=1851",
+            &[],
+        )?
+        .try_get(0)?;
+    check(ok, "Incorrect payouts, holdings or transaction history")
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn second_owner_failure_rolls_back_everything() -> Result<(), AppError> {
+    let mut db = isolated_db()?;
+    let id = fixture(&mut db)?;
+    db.batch_execute("UPDATE users SET balance=9223372036854775807 WHERE name='Lin';
+        UPDATE user_coins SET amount=100000000 WHERE user_id=(SELECT id FROM users WHERE name='Lin');")?;
+    check(delist(&mut db, id).is_err(), "Expected payout overflow")?;
+    let ok: bool = db
+        .query_one(
+            "SELECT
+        (SELECT balance FROM users WHERE name='Ada')=100
+        AND (SELECT count(*) FROM user_coins)=2
+        AND (SELECT count(*) FROM trade_transactions)=0
+        AND (SELECT count(*) FROM coins WHERE delisted_at IS NULL)=1",
+            &[],
+        )?
+        .try_get(0)?;
+    check(ok, "A failed delisting changed data")
+}

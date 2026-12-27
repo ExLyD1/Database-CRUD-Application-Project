@@ -74,6 +74,30 @@ pub fn set_price(db: &mut Client, id: i64, price: i64) -> Result<(), AppError> {
     Ok(())
 }
 
+// The trading code must also lock the active coin before reading a price
+// or changing any holdings. This makes the order of trades and delisting clear.
+pub fn delist(db: &mut Client, id: i64) -> Result<usize, AppError> {
+    let mut tx = db.transaction()?;
+    market::lock_active(&mut tx, id)?;
+    let price = market::latest_price(&mut tx, id)?;
+    let owners = market::owners(&mut tx, id)?;
+    for &(user_id, amount) in &owners {
+        let cents = value::payout(amount, price)
+            .ok_or(AppError::Market("Buy-back amount is out of range."))?;
+        let payment = market::BuyBack {
+            user_id,
+            coin_id: id,
+            amount,
+            price,
+            cents,
+        };
+        market::buy_back(&mut tx, &payment)?;
+    }
+    market::mark_delisted(&mut tx, id)?;
+    tx.commit()?;
+    Ok(owners.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::validate;

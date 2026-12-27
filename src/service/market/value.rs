@@ -36,6 +36,16 @@ pub fn format_price(units: i64) -> String {
     value.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+// 8 decimals for quantity + 8 for price, minus the 2 decimals kept for cents.
+// For positive operands, integer division rounds down. A sub-cent payout is zero.
+pub(super) fn payout(amount: i64, price: i64) -> Option<i64> {
+    if amount <= 0 || price <= 0 {
+        return None;
+    }
+    let product = i128::from(amount) * i128::from(price);
+    i64::try_from(product / 100_000_000_000_000).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +74,14 @@ mod tests {
         ] {
             assert_eq!(parse_price(x), None, "{x}");
         }
+    }
+    #[test]
+    fn floors_each_payout_to_cents() {
+        assert_eq!(payout(100_000_000, 100_999_999), Some(100));
+        assert_eq!(payout(1, 1), Some(0));
+        assert_eq!(payout(50_000_000, 200_000_000), Some(100));
+        assert_eq!(payout(150_000_000, 1_234_567_890), Some(1851));
+        assert_eq!(payout(i64::MAX, i64::MAX), None);
     }
     #[test]
     fn display_round_trip() {
