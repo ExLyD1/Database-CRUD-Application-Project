@@ -55,3 +55,16 @@ pub struct Coin {
     pub active: bool,
     pub price: i64,
 }
+
+pub struct CoinHolding {
+    pub user_id: i64,
+    pub amount: i64,
+}
+
+pub struct BuyBack {
+    pub user_id: i64,
+    pub coin_id: i64,
+    pub amount: i64,
+    pub price: i64,
+    pub total_cents: i64,
+}

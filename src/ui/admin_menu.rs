@@ -1,6 +1,8 @@
 use crate::error::AppError;
 use crate::model::{Coin, ConsensusType, Network};
-use crate::service::market::{add_coin, add_network, list_coins, list_networks, set_price};
+use crate::service::market::{
+    add_coin, add_network, delist_coin, list_coins, list_networks, set_price,
+};
 use crate::shared::helpers::format_price;
 use crate::ui::input::{read_choice, read_price_eur, read_text};
 use postgres::Client;
@@ -13,14 +15,16 @@ pub fn admin_menu(client: &mut Client) -> Result<(), AppError> {
         println!("3. Add coin");
         println!("4. List or search coins");
         println!("5. Set price");
+        println!("6. Delist coin");
         println!("0. Back");
 
-        let result = match read_choice("Your input: ", 0, 5)? {
+        let result = match read_choice("Your input: ", 0, 6)? {
             1 => register_network(client),
             2 => show_networks(client),
             3 => register_coin(client),
             4 => show_coins(client),
             5 => change_price(client),
+            6 => confirm_delisting(client),
             _ => return Ok(()),
         };
 
@@ -152,6 +156,20 @@ fn change_price(client: &mut Client) -> Result<(), AppError> {
         let price = read_price_eur("New price in EUR: ")?;
         set_price(client, coin.id, price)?;
         println!("{} now costs {} EUR.", coin.code, format_price(price));
+    }
+    Ok(())
+}
+
+fn confirm_delisting(client: &mut Client) -> Result<(), AppError> {
+    if let Some(coin) = pick_active_coin(client)? {
+        println!(
+            "Permanently delist {} and buy back all holdings at the latest price?",
+            coin.code
+        );
+        if read_choice("1. Confirm   0. Cancel: ", 0, 1)? == 1 {
+            let count = delist_coin(client, coin.id)?;
+            println!("{} delisted. Buy-backs recorded: {count}.", coin.code);
+        }
     }
     Ok(())
 }

@@ -59,3 +59,11 @@ pub fn lock_active_coin<T: GenericClient>(client: &mut T, coin_id: i64) -> Resul
     }
     Ok(())
 }
+
+pub fn mark_coin_delisted<T: GenericClient>(client: &mut T, coin_id: i64) -> Result<(), AppError> {
+    client.execute(
+        "UPDATE coins SET delisted_at = clock_timestamp() WHERE id = $1",
+        &[&coin_id],
+    )?;
+    Ok(())
+}

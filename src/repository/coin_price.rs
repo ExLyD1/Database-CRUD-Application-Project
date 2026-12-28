@@ -25,3 +25,12 @@ pub fn insert_price<T: GenericClient>(
     )?;
     Ok(())
 }
+
+pub fn get_latest_price<T: GenericClient>(client: &mut T, coin_id: i64) -> Result<i64, AppError> {
+    let row = client.query_one(
+        "SELECT price FROM coin_prices WHERE coin_id = $1 ORDER BY valid_from DESC LIMIT 1",
+        &[&coin_id],
+    )?;
+    let price = row.try_get("price")?;
+    Ok(price)
+}

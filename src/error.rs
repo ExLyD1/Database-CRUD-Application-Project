@@ -13,6 +13,7 @@ pub enum AppError {
 
 #[derive(Debug)]
 pub enum InputError {
+    AmountOutOfRange,
     NetworkNotFound,
     InvalidPrice,
     LabelOrCodeTaken,
@@ -33,6 +34,8 @@ pub enum BalanceError {
 
 #[derive(Debug)]
 pub enum MarketError {
+    BuyBackOutOfRange,
+    HoldingChanged,
     CoinNotActive,
     UnknownConsensus,
 }
@@ -40,6 +43,8 @@ pub enum MarketError {
 impl fmt::Display for MarketError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            MarketError::BuyBackOutOfRange => write!(f, "The buy-back amount is out of range."),
+            MarketError::HoldingChanged => write!(f, "The holding changed. No buy-backs were saved."),
             MarketError::CoinNotActive => write!(f, "This coin is no longer active."),
             MarketError::UnknownConsensus => write!(f, "Unknown network consensus type."),
         }
@@ -62,6 +67,7 @@ impl From<std::io::Error> for AppError {
 impl fmt::Display for InputError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            InputError::AmountOutOfRange => write!(f, "The amount is too large. No changes were saved."),
             InputError::NetworkNotFound => write!(f, "Select an existing network."),
             InputError::InvalidPrice => write!(f, "Enter a positive EUR price with up to 8 decimals, like 0.125."),
             InputError::LabelOrCodeTaken => write!(f, "That name or code is already taken."),
@@ -110,6 +116,8 @@ fn map_db_error(e: postgres::Error) -> AppError {
         && e.as_db_error().and_then(|error| error.constraint()) == Some("coins_network_id_fkey")
     {
         AppError::Input(InputError::NetworkNotFound)
+    } else if code == Some(&SqlState::NUMERIC_VALUE_OUT_OF_RANGE) {
+        AppError::Input(InputError::AmountOutOfRange)
     } else if code == Some(&SqlState::CHECK_VIOLATION) {
         AppError::Input(InputError::InvalidName)
     } else if code == Some(&SqlState::DATETIME_FIELD_OVERFLOW)

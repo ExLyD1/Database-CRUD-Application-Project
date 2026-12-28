@@ -1,8 +1,11 @@
-use crate::error::{AppError, InputError};
-use crate::model::{Coin, Network};
-use crate::repository::coin::{get_coins, insert_coin, lock_active_coin};
-use crate::repository::coin_price::{insert_initial_price, insert_price};
+use crate::error::{AppError, InputError, MarketError};
+use crate::model::{BuyBack, Coin, MoneyOperation, Network};
+use crate::repository::account::update_user_balance;
+use crate::repository::coin::{get_coins, insert_coin, lock_active_coin, mark_coin_delisted};
+use crate::repository::coin_price::{get_latest_price, insert_initial_price, insert_price};
 use crate::repository::network::{get_networks, insert_network};
+use crate::repository::trade::insert_buy_back;
+use crate::repository::user_coin::{delete_holding, get_coin_holdings};
 use postgres::Client;
 
 #[cfg(test)]
@@ -87,4 +90,54 @@ pub fn set_price(client: &mut Client, coin_id: i64, price: i64) -> Result<(), Ap
     insert_price(&mut tx, coin_id, price)?;
     tx.commit()?;
     Ok(())
+}
+
+fn calculate_buy_back_cents(amount: i64, price: i64) -> Result<i64, AppError> {
+    const UNITS_PER_COIN: i128 = 100_000_000;
+    const PRICE_UNITS_PER_CENT: i128 = 1_000_000;
+
+    if amount <= 0 || price <= 0 {
+        return Err(AppError::Market(MarketError::BuyBackOutOfRange));
+    }
+
+    // Multiply before dividing to keep fractional coins. The product can exceed i64.
+    // For example, 1.5 coins at EUR 12.34567890 give 1851 cents after rounding down.
+    let total = i128::from(amount) * i128::from(price);
+    let cents = total / (UNITS_PER_COIN * PRICE_UNITS_PER_CENT);
+    i64::try_from(cents).map_err(|_| AppError::Market(MarketError::BuyBackOutOfRange))
+}
+
+pub fn delist_coin(client: &mut Client, coin_id: i64) -> Result<usize, AppError> {
+    let mut tx = client.transaction()?;
+    lock_active_coin(&mut tx, coin_id)?;
+    let price = get_latest_price(&mut tx, coin_id)?;
+    let holdings = get_coin_holdings(&mut tx, coin_id)?;
+
+    for holding in &holdings {
+        let total_cents = calculate_buy_back_cents(holding.amount, price)?;
+        let buy_back = BuyBack {
+            user_id: holding.user_id,
+            coin_id,
+            amount: holding.amount,
+            price,
+            total_cents,
+        };
+
+        // Credit the balance here and record a single buy-back in trade history.
+        let user = update_user_balance(
+            &mut tx,
+            holding.user_id,
+            total_cents,
+            MoneyOperation::Deposit,
+        )?;
+        if user.is_none() {
+            return Err(AppError::Market(MarketError::HoldingChanged));
+        }
+        insert_buy_back(&mut tx, &buy_back)?;
+        delete_holding(&mut tx, &buy_back)?;
+    }
+
+    mark_coin_delisted(&mut tx, coin_id)?;
+    tx.commit()?;
+    Ok(holdings.len())
 }

@@ -148,3 +148,103 @@ fn price_history() -> Result<(), AppError> {
     assert_eq!(prices, vec![100_000_000, 123_456_789]);
     Ok(())
 }
+
+fn create_two_holdings(client: &mut Client) -> Result<i64, AppError> {
+    create_test_coin(client)?;
+    let id = test_coin_id(client)?;
+    set_price(client, id, 1_234_567_890)?;
+    client.batch_execute(
+        "INSERT INTO users (name, balance) VALUES ('Ada', 100), ('Lin', 200);
+         INSERT INTO user_coins (user_id, coin_id, amount)
+         SELECT id, (SELECT id FROM coins WHERE code = 'SUN'), 150000000 FROM users WHERE name = 'Ada';
+         INSERT INTO user_coins (user_id, coin_id, amount)
+         SELECT id, (SELECT id FROM coins WHERE code = 'SUN'), 1 FROM users WHERE name = 'Lin';")?;
+    Ok(id)
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn delist_and_buy_back_all_holdings() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    let id = create_two_holdings(&mut client)?;
+    assert_eq!(delist_coin(&mut client, id)?, 2);
+    assert!(delist_coin(&mut client, id).is_err());
+    assert!(set_price(&mut client, id, 1).is_err());
+
+    let coins = list_coins(&mut client, "sun", None, Some(false))?;
+    assert_eq!(coins.first().map(|coin| coin.price), Some(1_234_567_890));
+    let networks = list_networks(&mut client)?;
+    assert_eq!(networks.len(), 1);
+    for network in networks {
+        assert_eq!(network.active_coin_count, 0);
+        assert_eq!(network.delisted_coin_count, 1);
+    }
+
+    assert!(get_coin_holdings(&mut client, id)?.is_empty());
+    assert!(
+        client
+            .query("SELECT id FROM money_transactions", &[])?
+            .is_empty()
+    );
+    let prices = client.query("SELECT price FROM coin_prices", &[])?;
+    assert_eq!(prices.len(), 2);
+    let rows = client.query(
+        "SELECT u.name, u.balance, t.total_cents FROM users u
+         JOIN trade_transactions t ON t.user_id = u.id
+         WHERE t.type = 'buy_back' AND t.coin_id = $1 AND t.price = 1234567890
+         ORDER BY u.name",
+        &[&id],
+    )?;
+    let mut payments: Vec<(String, i64, i64)> = Vec::new();
+    for row in rows {
+        payments.push((
+            row.try_get("name")?,
+            row.try_get("balance")?,
+            row.try_get("total_cents")?,
+        ));
+    }
+    assert_eq!(
+        payments,
+        vec![("Ada".to_string(), 1951, 1851), ("Lin".to_string(), 200, 0)]
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn second_owner_failure_rolls_back_everything() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    let id = create_two_holdings(&mut client)?;
+    // The first payout succeeds. Adding even one cent to Lin's balance would overflow.
+    client.execute(
+        "UPDATE users SET balance = $1 WHERE name = 'Lin'",
+        &[&i64::MAX],
+    )?;
+    client.execute("UPDATE user_coins SET amount = 100000000 WHERE user_id = (SELECT id FROM users WHERE name = 'Lin')", &[])?;
+    assert!(matches!(
+        delist_coin(&mut client, id),
+        Err(AppError::Input(InputError::AmountOutOfRange))
+    ));
+
+    let ada = client.query_one("SELECT balance FROM users WHERE name = 'Ada'", &[])?;
+    assert_eq!(ada.try_get::<_, i64>("balance")?, 100);
+    assert_eq!(get_coin_holdings(&mut client, id)?.len(), 2);
+    assert!(
+        client
+            .query("SELECT id FROM trade_transactions", &[])?
+            .is_empty()
+    );
+    assert_eq!(list_coins(&mut client, "", None, Some(true))?.len(), 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn delist_coin_without_owners() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    create_test_coin(&mut client)?;
+    let id = test_coin_id(&mut client)?;
+    assert_eq!(delist_coin(&mut client, id)?, 0);
+    assert!(list_coins(&mut client, "", None, Some(true))?.is_empty());
+    Ok(())
+}
