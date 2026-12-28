@@ -1,0 +1,38 @@
+use crate::error::{AppError, InputError};
+use crate::repository::network::insert_network;
+use postgres::Client;
+
+#[cfg(test)]
+mod db_tests;
+#[cfg(test)]
+mod tests;
+
+fn validate_label(label: &str) -> Result<(), AppError> {
+    if label.trim().is_empty() || label.chars().any(|c| c.is_control()) {
+        return Err(AppError::Input(InputError::InvalidLabel));
+    }
+    Ok(())
+}
+
+fn validate_code(code: &str) -> Result<(), AppError> {
+    if !(2..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_uppercase()) {
+        return Err(AppError::Input(InputError::InvalidCode));
+    }
+    Ok(())
+}
+
+pub fn add_network(
+    client: &mut Client,
+    label: &str,
+    code: &str,
+    proof_of_stake: bool,
+) -> Result<(), AppError> {
+    validate_label(label)?;
+    validate_code(code)?;
+    let consensus = if proof_of_stake {
+        "proof_of_stake"
+    } else {
+        "proof_of_work"
+    };
+    insert_network(client, label.trim(), code, consensus)
+}
