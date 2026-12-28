@@ -2,6 +2,7 @@ use crate::error::AppError;
 use crate::model::{User, MoneyOperation, HistoryFilter};
 use crate::ui::input::{read_choice, read_eur, read_text};
 use crate::service::money::{deposit, withdraw, list_history};
+use crate::service::portfolio::view_portfolio;
 use postgres::Client;
 
 fn format_eur(cents: i64) -> String {
@@ -28,9 +29,10 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
         println!("2. Deposit");
         println!("3. Withdraw");
         println!("4. History");
+        println!("5. Portfolio");
         println!("0. Back");
 
-        match read_choice("Your input: ", 0, 4)? {
+        match read_choice("Your input: ", 0, 5)? {
             1 => println!("Balance: {} EUR", format_eur(user.balance)),
             2 => {
                 println!("Your balance is: {} EUR.", format_eur(user.balance));
@@ -65,9 +67,42 @@ pub fn user_menu(client: &mut Client, user: &mut User) -> Result<(), AppError> {
                 }
             }, 
             4 => show_history(client, user.id)?,
+            5 => show_portfolio(client, user.id)?,
             _ => return Ok(()),
         }
     }
+}
+
+fn format_amount_8(value: i64) -> String {
+    format!("{}.{:08}", value / 100_000_000, value % 100_000_000)
+}
+
+fn show_portfolio(client: &mut Client, user_id: i64) -> Result<(), AppError> {
+    match view_portfolio(client, user_id) {
+        Ok(Some(p)) => {
+            if p.entries.is_empty() {
+                println!("You own no coins yet.");
+            } else {
+                println!("{:<6} {:<8} {:>20} {:>20} {:>14}", "Coin", "Network", "Amount", "Price EUR", "Value EUR");
+                for e in &p.entries {
+                    println!(
+                        "{:<6} {:<8} {:>20} {:>20} {:>14}",
+                        e.coin_code,
+                        e.network_code,
+                        format_amount_8(e.amount),
+                        format_amount_8(e.price),
+                        format_eur(e.value_cents)
+                    );
+                }
+            }
+            println!("Balance:     {} EUR", format_eur(p.balance_cents));
+            println!("Total value: {} EUR", format_eur(p.total_cents));
+        }
+        Ok(None) => println!("User not found."),
+        Err(AppError::Balance(e)) => println!("{e}"),
+        Err(other) => return Err(other),
+    }
+    Ok(())
 }
 
 fn show_history(client: &mut Client, user_id: i64) -> Result<(), AppError> {
