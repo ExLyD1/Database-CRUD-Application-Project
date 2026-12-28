@@ -1,6 +1,6 @@
 use crate::error::AppError;
-use crate::model::{ConsensusType, Network};
-use crate::service::market::{add_coin, add_network, list_networks};
+use crate::model::{Coin, ConsensusType, Network};
+use crate::service::market::{add_coin, add_network, list_coins, list_networks};
 use crate::shared::helpers::format_price;
 use crate::ui::input::{read_choice, read_price_eur, read_text};
 use postgres::Client;
@@ -11,12 +11,14 @@ pub fn admin_menu(client: &mut Client) -> Result<(), AppError> {
         println!("1. Add network");
         println!("2. List networks");
         println!("3. Add coin");
+        println!("4. List or search coins");
         println!("0. Back");
 
-        let result = match read_choice("Your input: ", 0, 3)? {
+        let result = match read_choice("Your input: ", 0, 4)? {
             1 => register_network(client),
             2 => show_networks(client),
             3 => register_coin(client),
+            4 => show_coins(client),
             _ => return Ok(()),
         };
 
@@ -93,5 +95,37 @@ fn register_coin(client: &mut Client) -> Result<(), AppError> {
         add_coin(client, &label, &code, network_id, price)?;
         println!("{code} is active at {} EUR.", format_price(price));
     }
+    Ok(())
+}
+
+fn print_coins(coins: &[Coin]) {
+    if coins.is_empty() {
+        println!("No matching coins.");
+        return;
+    }
+    for (i, coin) in coins.iter().enumerate() {
+        let status = if coin.active { "Active" } else { "Delisted" };
+        println!(
+            "{}. {} ({}) | {} | {} | {} EUR",
+            i + 1,
+            coin.label,
+            coin.code,
+            coin.network,
+            status,
+            format_price(coin.price)
+        );
+    }
+}
+
+fn show_coins(client: &mut Client) -> Result<(), AppError> {
+    let search = read_text("Name or symbol (Enter for all): ")?;
+    let network_id = pick_network(client, "Network number (0 for all): ")?;
+    let active = match read_choice("0. All   1. Active   2. Delisted: ", 0, 2)? {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    };
+    let coins = list_coins(client, &search, network_id, active)?;
+    print_coins(&coins);
     Ok(())
 }

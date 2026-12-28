@@ -45,3 +45,13 @@ pub struct HistoryFilter {
     pub from: Option<String>,
     pub to: Option<String>,
 }
+
+#[derive(Debug, Clone)]
+pub struct Coin {
+    pub id: i64,
+    pub code: String,
+    pub label: String,
+    pub network: String,
+    pub active: bool,
+    pub price: i64,
+}

@@ -99,3 +99,21 @@ fn initial_price_and_constraints() -> Result<(), AppError> {
     assert!(row.try_get::<_, bool>("same_time")?);
     Ok(())
 }
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn search_and_filter() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    let network = create_test_coin(&mut client)?;
+    let coins = list_coins(&mut client, "RiSe", Some(network), Some(true))?;
+    assert_eq!(coins.len(), 1);
+    for coin in coins {
+        assert_eq!(coin.code, "SUN");
+        assert_eq!(coin.price, 100_000_000);
+    }
+    assert!(list_coins(&mut client, "%", None, None)?.is_empty());
+    assert_eq!(list_coins(&mut client, "su", None, Some(true))?.len(), 1);
+    assert!(list_coins(&mut client, "", Some(-1), None)?.is_empty());
+    assert!(list_coins(&mut client, "", None, Some(false))?.is_empty());
+    Ok(())
+}
