@@ -1,129 +1,90 @@
-use crate::{
-    error::AppError,
-    model::{Coin, Network},
-    repository::market,
-};
+use crate::error::{AppError, InputError};
+use crate::model::{Coin, Network};
+use crate::repository::coin::{get_coins, insert_coin, lock_active_coin};
+use crate::repository::coin_price::{insert_initial_price, insert_price};
+use crate::repository::network::{get_networks, insert_network};
 use postgres::Client;
 
-mod value;
-pub use value::{format_price, parse_price};
+#[cfg(test)]
+mod db_tests;
+#[cfg(test)]
+mod tests;
 
-pub fn networks(db: &mut Client) -> Result<Vec<Network>, AppError> {
-    market::networks(db)
-}
-
-fn validate(label: &str, code: &str) -> Result<(), AppError> {
-    if label.trim().is_empty() || label.chars().any(char::is_control) {
-        return Err(AppError::Market(
-            "Enter a non-empty name without control characters.",
-        ));
-    }
-    if !(2..=6).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_uppercase()) {
-        return Err(AppError::Market(
-            "Use 2 to 6 uppercase letters, for example BTC.",
-        ));
+fn validate_label(label: &str) -> Result<(), AppError> {
+    if label.trim().is_empty() || label.chars().any(|c| c.is_control()) {
+        return Err(AppError::Input(InputError::InvalidLabel));
     }
     Ok(())
 }
 
-pub fn add_network(db: &mut Client, label: &str, code: &str, stake: bool) -> Result<(), AppError> {
-    validate(label, code)?;
-    market::insert_network(
-        db,
-        label.trim(),
-        code,
-        if stake {
-            "proof_of_stake"
-        } else {
-            "proof_of_work"
-        },
-    )
+fn validate_code(code: &str) -> Result<(), AppError> {
+    if !(2..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_uppercase()) {
+        return Err(AppError::Input(InputError::InvalidCode));
+    }
+    Ok(())
+}
+
+pub fn add_network(
+    client: &mut Client,
+    label: &str,
+    code: &str,
+    proof_of_stake: bool,
+) -> Result<(), AppError> {
+    validate_label(label)?;
+    validate_code(code)?;
+    let consensus = if proof_of_stake {
+        "proof_of_stake"
+    } else {
+        "proof_of_work"
+    };
+    insert_network(client, label.trim(), code, consensus)
+}
+
+pub fn list_networks(client: &mut Client) -> Result<Vec<Network>, AppError> {
+    get_networks(client)
+}
+
+fn validate_price(price: i64) -> Result<(), AppError> {
+    if price <= 0 {
+        return Err(AppError::Input(InputError::InvalidPrice));
+    }
+    Ok(())
 }
 
 pub fn add_coin(
-    db: &mut Client,
+    client: &mut Client,
     label: &str,
     code: &str,
-    network: i64,
+    network_id: i64,
     price: i64,
 ) -> Result<(), AppError> {
-    validate(label, code)?;
-    if price <= 0 {
-        return Err(AppError::Market("Price must be positive."));
-    }
-    market::insert_coin(db, label.trim(), code, network, price)
-}
+    validate_label(label)?;
+    validate_code(code)?;
+    validate_price(price)?;
 
-pub fn coins(
-    db: &mut Client,
-    search: &str,
-    network: Option<i64>,
-    active: Option<bool>,
-) -> Result<Vec<Coin>, AppError> {
-    market::coins(db, search, network, active)
-}
-
-pub fn set_price(db: &mut Client, id: i64, price: i64) -> Result<(), AppError> {
-    if price <= 0 {
-        return Err(AppError::Market("Price must be positive."));
-    }
-    let mut tx = db.transaction()?;
-    market::lock_active(&mut tx, id)?;
-    market::insert_price(&mut tx, id, price)?;
+    // Both tables use now(), so the coin and its first price share a timestamp.
+    let mut tx = client.transaction()?;
+    let coin_id = insert_coin(&mut tx, label.trim(), code, network_id)?;
+    insert_initial_price(&mut tx, coin_id, price)?;
     tx.commit()?;
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::validate;
-    #[test]
-    fn checks_names_and_codes() {
-        assert!(validate("Aurora", "AU").is_ok());
-        assert!(validate("Aurora", "ABCDEF").is_ok());
-        for code in ["", "A", "ABCDEFG", "btc", "BT1", "ÄB", "US D"] {
-            assert!(validate("Aurora", code).is_err());
-        }
-        assert!(validate("  ", "AA").is_err());
-        assert!(validate("Foo\tBar", "AA").is_err());
-    }
+pub fn list_coins(
+    client: &mut Client,
+    search: &str,
+    network_id: Option<i64>,
+    active: Option<bool>,
+) -> Result<Vec<Coin>, AppError> {
+    get_coins(client, search, network_id, active)
 }
 
-#[cfg(test)]
-mod database_tests {
-    use super::*;
-    use crate::error::InputError;
+pub fn set_price(client: &mut Client, coin_id: i64, price: i64) -> Result<(), AppError> {
+    validate_price(price)?;
 
-    #[test]
-    #[ignore = "requires the local PostgreSQL container"]
-    fn add_network() -> Result<(), AppError> {
-        let mut db = crate::db::connect()?;
-        db.batch_execute(
-            "CREATE TEMP TABLE market_test_session (id int); SET search_path TO pg_temp;",
-        )?;
-        db.batch_execute(include_str!("../sql/schema.sql"))?;
-
-        super::add_network(&mut db, "Aurora", "AUR", true)?;
-        super::add_network(&mut db, "Granite", "GRA", false)?;
-        for (name, code) in [("Aurora", "DUP"), ("Other", "GRA")] {
-            if !matches!(
-                super::add_network(&mut db, name, code, true),
-                Err(AppError::Input(InputError::NameTaken))
-            ) {
-                return Err(AppError::Market("Expected a duplicate network error."));
-            }
-        }
-        let correct:bool=db.query_one(
-            "SELECT count(*)=2
-             AND count(*) FILTER (WHERE label='Aurora' AND code='AUR' AND consensus='proof_of_stake')=1
-             AND count(*) FILTER (WHERE label='Granite' AND code='GRA' AND consensus='proof_of_work')=1
-             FROM networks", &[])?.try_get(0)?;
-        if !correct {
-            return Err(AppError::Market("Incorrect network data."));
-        }
-        Ok(())
-    }
+    let mut tx = client.transaction()?;
+    lock_active_coin(&mut tx, coin_id)?;
+    insert_price(&mut tx, coin_id, price)?;
+    tx.commit()?;
+    Ok(())
 }
-
-#[cfg(test)]
-mod db_tests;

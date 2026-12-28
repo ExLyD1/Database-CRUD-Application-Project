@@ -1,6 +1,6 @@
 use crate::error::{AppError, InputError};
 use std::io::{self, Write};
-use crate::service::money::parse_eur;
+use crate::shared::helpers::parse_eur;
 
 pub fn read_text(prompt: &str) -> Result<String, AppError> {
     print!("{}", prompt);
@@ -38,12 +38,19 @@ pub fn read_i64(prompt: &str) -> Result<i64, AppError> {
 }
 
 pub fn read_eur(prompt: &str) -> Result<i64, AppError> {
+    read_eur_amount(prompt, 2, InputError::InvalidAmount)
+}
+
+pub fn read_price_eur(prompt: &str) -> Result<i64, AppError> {
+    read_eur_amount(prompt, 8, InputError::InvalidPrice)
+}
+
+fn read_eur_amount(prompt: &str, decimal_places: usize, error: InputError) -> Result<i64, AppError> {
     loop {
         let text = read_text(prompt)?;
-
-        match parse_eur(&text) {
-            Some(n) => return Ok(n),
-            None => println!("{}", InputError::InvalidAmount),
+        match parse_eur(&text, decimal_places) {
+            Some(amount) => return Ok(amount),
+            None => println!("{error}"),
         }
     }
 }
