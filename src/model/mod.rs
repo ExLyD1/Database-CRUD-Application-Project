@@ -11,12 +11,12 @@ pub enum ConsensusType {
 }
 
 pub struct Network {
-    pub active: i64,
-    pub delisted: i64,
     pub id: i64,
     pub label: String,
     pub code: String,
     pub consensus: ConsensusType,
+    pub active_coin_count: i64,
+    pub delisted_coin_count: i64,
     pub created_at: String,
 }
 
@@ -46,7 +46,7 @@ pub struct HistoryFilter {
     pub to: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Coin {
     pub id: i64,
     pub code: String,
@@ -54,4 +54,17 @@ pub struct Coin {
     pub network: String,
     pub active: bool,
     pub price: i64,
+}
+
+pub struct CoinHolding {
+    pub user_id: i64,
+    pub amount: i64,
+}
+
+pub struct BuyBack {
+    pub user_id: i64,
+    pub coin_id: i64,
+    pub amount: i64,
+    pub price: i64,
+    pub total_cents: i64,
 }
