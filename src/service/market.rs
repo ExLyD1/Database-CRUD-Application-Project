@@ -1,81 +1,38 @@
-use crate::{error::AppError, repository::market};
+use crate::error::{AppError, InputError};
+use crate::repository::network::insert_network;
 use postgres::Client;
 
-fn validate(label: &str, code: &str) -> Result<(), AppError> {
-    if label.trim().is_empty() || label.chars().any(char::is_control) {
-        return Err(AppError::Market(
-            "Enter a non-empty name without control characters.",
-        ));
-    }
-    if !(2..=6).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_uppercase()) {
-        return Err(AppError::Market(
-            "Use 2 to 6 uppercase letters, for example BTC.",
-        ));
+#[cfg(test)]
+mod db_tests;
+#[cfg(test)]
+mod tests;
+
+fn validate_label(label: &str) -> Result<(), AppError> {
+    if label.trim().is_empty() || label.chars().any(|c| c.is_control()) {
+        return Err(AppError::Input(InputError::InvalidLabel));
     }
     Ok(())
 }
 
-pub fn add_network(db: &mut Client, label: &str, code: &str, stake: bool) -> Result<(), AppError> {
-    validate(label, code)?;
-    market::insert_network(
-        db,
-        label.trim(),
-        code,
-        if stake {
-            "proof_of_stake"
-        } else {
-            "proof_of_work"
-        },
-    )
+fn validate_code(code: &str) -> Result<(), AppError> {
+    if !(2..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_uppercase()) {
+        return Err(AppError::Input(InputError::InvalidCode));
+    }
+    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::validate;
-    #[test]
-    fn checks_names_and_codes() {
-        assert!(validate("Aurora", "AU").is_ok());
-        assert!(validate("Aurora", "ABCDEF").is_ok());
-        for code in ["", "A", "ABCDEFG", "btc", "BT1", "ÄB", "US D"] {
-            assert!(validate("Aurora", code).is_err());
-        }
-        assert!(validate("  ", "AA").is_err());
-        assert!(validate("Foo\tBar", "AA").is_err());
-    }
-}
-
-#[cfg(test)]
-mod database_tests {
-    use super::*;
-    use crate::error::InputError;
-
-    #[test]
-    #[ignore = "requires the local PostgreSQL container"]
-    fn add_network() -> Result<(), AppError> {
-        let mut db = crate::db::connect()?;
-        db.batch_execute(
-            "CREATE TEMP TABLE market_test_session (id int); SET search_path TO pg_temp;",
-        )?;
-        db.batch_execute(include_str!("../sql/schema.sql"))?;
-
-        super::add_network(&mut db, "Aurora", "AUR", true)?;
-        super::add_network(&mut db, "Granite", "GRA", false)?;
-        for (name, code) in [("Aurora", "DUP"), ("Other", "GRA")] {
-            if !matches!(
-                super::add_network(&mut db, name, code, true),
-                Err(AppError::Input(InputError::NameTaken))
-            ) {
-                return Err(AppError::Market("Expected a duplicate network error."));
-            }
-        }
-        let correct:bool=db.query_one(
-            "SELECT count(*)=2
-             AND count(*) FILTER (WHERE label='Aurora' AND code='AUR' AND consensus='proof_of_stake')=1
-             AND count(*) FILTER (WHERE label='Granite' AND code='GRA' AND consensus='proof_of_work')=1
-             FROM networks", &[])?.try_get(0)?;
-        if !correct {
-            return Err(AppError::Market("Incorrect network data."));
-        }
-        Ok(())
-    }
+pub fn add_network(
+    client: &mut Client,
+    label: &str,
+    code: &str,
+    proof_of_stake: bool,
+) -> Result<(), AppError> {
+    validate_label(label)?;
+    validate_code(code)?;
+    let consensus = if proof_of_stake {
+        "proof_of_stake"
+    } else {
+        "proof_of_work"
+    };
+    insert_network(client, label.trim(), code, consensus)
 }
