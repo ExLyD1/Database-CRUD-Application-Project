@@ -1,5 +1,6 @@
 use crate::error::AppError;
 use crate::ui::account_menu::pick_account;
+use crate::ui::admin_menu::admin_menu;
 use crate::ui::input::read_choice;
 use crate::ui::user_menu::user_menu;
 use postgres::Client;
@@ -18,7 +19,9 @@ pub fn main_menu(client: &mut Client) -> Result<(), AppError> {
                     user_menu(client, &mut user)?;
                 }
             }
-            2 => crate::ui::market::menu(client)?,
+            2 => {
+                admin_menu(client)?;
+            }
             3 => println!("Coming soon... the developers are still on a coffee break."),
             _ => {
                 println!("Bye!");

@@ -1,89 +1,101 @@
-// Run with "cargo test -- --ignored" against the team's local Postgres.
-// Everything is temporary. No application tables are read or written.
 use super::*;
-use crate::error::AppError;
-use postgres::NoTls;
 
-fn isolated_db() -> Result<Client, AppError> {
-    let mut db = Client::connect(
-        "host=localhost port=5433 user=user password=password dbname=cryptosim",
-        NoTls,
-    )?;
-    db.batch_execute(
-        "
-        CREATE TEMP TABLE market_test_session (id int);
-        SET search_path TO pg_temp;
-        SET TIME ZONE 'Etc/GMT-1';",
-    )?;
-    db.batch_execute(include_str!("../../sql/schema.sql"))?;
-    Ok(db)
+// Each connection gets its own temporary tables. Closing it removes the test data.
+fn test_db() -> Result<Client, AppError> {
+    let mut client = crate::db::connect()?;
+    client.batch_execute("CREATE TEMP TABLE test_session (id int); SET search_path TO pg_temp;")?;
+    client.batch_execute(include_str!("../../sql/schema.sql"))?;
+    Ok(client)
 }
 
-fn check(ok: bool, message: &'static str) -> Result<(), AppError> {
-    if ok {
-        Ok(())
-    } else {
-        Err(AppError::Market(message))
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn add_network_and_reject_duplicates() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    add_network(&mut client, "Aurora", "AUR", true)?;
+    add_network(&mut client, "Granite", "GRA", false)?;
+    for (label, code) in [("Aurora", "DUP"), ("Other", "GRA")] {
+        assert!(matches!(
+            add_network(&mut client, label, code, true),
+            Err(AppError::Input(InputError::LabelOrCodeTaken))
+        ));
     }
+    let rows = client.query(
+        "SELECT label, code, consensus::text FROM networks ORDER BY label",
+        &[],
+    )?;
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let label: String = row.try_get("label")?;
+        let code: String = row.try_get("code")?;
+        let consensus: String = row.try_get("consensus")?;
+        if label == "Aurora" {
+            assert_eq!(code, "AUR");
+            assert_eq!(consensus, "proof_of_stake");
+        } else {
+            assert_eq!(label, "Granite");
+            assert_eq!(code, "GRA");
+            assert_eq!(consensus, "proof_of_work");
+        }
+    }
+    Ok(())
 }
 
 #[test]
 #[ignore = "requires local PostgreSQL"]
 fn network_counts_and_order() -> Result<(), AppError> {
-    let mut db = isolated_db()?;
-    check(networks(&mut db)?.is_empty(), "Expected an empty market")?;
-    add_network(&mut db, "Willow", "WIL", false)?;
-    add_network(&mut db, "Aurora", "AUR", true)?;
-    db.batch_execute("INSERT INTO coins(label,code,network_id,delisted_at)
-       SELECT v.label,v.code,n.id,CASE WHEN v.retired THEN now() END
-       FROM networks n CROSS JOIN (VALUES ('Sun','SUN',false),('Moon','MOON',false),('Comet','CMT',true))
-       AS v(label,code,retired) WHERE n.code='AUR'")?;
-    let rows = networks(&mut db)?;
-    check(
-        matches!(rows.as_slice(),[a,b] if a.code=="AUR" && a.active==2 && a.delisted==1 &&
-          b.code=="WIL" && b.active==0 && b.delisted==0),
-        "Incorrect order or network counts",
-    )
+    let mut client = test_db()?;
+    assert!(list_networks(&mut client)?.is_empty());
+    add_network(&mut client, "Willow", "WIL", false)?;
+    add_network(&mut client, "Aurora", "AUR", true)?;
+    let row = client.query_one("SELECT id FROM networks WHERE code = 'AUR'", &[])?;
+    let id: i64 = row.try_get("id")?;
+    client.execute("INSERT INTO coins (label, code, network_id, delisted_at)
+                    VALUES ('Sun', 'SUN', $1, NULL), ('Moon', 'MOON', $1, NULL), ('Comet', 'CMT', $1, now())", &[&id])?;
+
+    let networks = list_networks(&mut client)?;
+    let mut counts = Vec::new();
+    for network in networks {
+        counts.push((
+            network.code,
+            network.active_coin_count,
+            network.delisted_coin_count,
+        ));
+    }
+    assert_eq!(
+        counts,
+        vec![("AUR".to_string(), 2, 1), ("WIL".to_string(), 0, 0)]
+    );
+    Ok(())
 }
 
-fn seed_coin(db: &mut Client) -> Result<i64, AppError> {
-    add_network(db, "Aurora", "AUR", true)?;
-    let rows = networks(db)?;
-    let n = rows.first().ok_or(AppError::Market("Missing network"))?;
-    add_coin(db, "Sunrise", "SUN", n.id, 100_000_000)?;
-    Ok(n.id)
+fn create_test_coin(client: &mut Client) -> Result<i64, AppError> {
+    add_network(client, "Aurora", "AUR", true)?;
+    let row = client.query_one("SELECT id FROM networks WHERE code = 'AUR'", &[])?;
+    let network_id = row.try_get("id")?;
+    add_coin(client, "Sunrise", "SUN", network_id, 100_000_000)?;
+    Ok(network_id)
 }
 
 #[test]
 #[ignore = "requires local PostgreSQL"]
 fn initial_price_and_constraints() -> Result<(), AppError> {
-    let mut client = isolated_db()?;
-    let db = &mut client;
-    let network = seed_coin(db)?;
-    check(
-        add_coin(db, "Sunrise", "ABC", network, 1).is_err(),
-        "Duplicate name accepted",
-    )?;
-    check(
-        add_coin(db, "Other", "SUN", network, 1).is_err(),
-        "Duplicate symbol accepted",
-    )?;
-    check(
-        add_coin(db, "Missing", "NEW", -1, 100).is_err(),
-        "Accepted a missing network",
-    )?;
-    check(
-        add_coin(db, "Invalid", "INV", network, 0).is_err(),
-        "Accepted a zero initial price",
-    )?;
+    let mut client = test_db()?;
+    let network = create_test_coin(&mut client)?;
+    assert!(add_coin(&mut client, "Sunrise", "ABC", network, 1).is_err());
+    assert!(add_coin(&mut client, "Moon", "SUN", network, 1).is_err());
+    assert!(matches!(
+        add_coin(&mut client, "Missing", "NEW", -1, 100),
+        Err(AppError::Input(InputError::NetworkNotFound))
+    ));
+    assert!(add_coin(&mut client, "Invalid", "INV", network, 0).is_err());
 
-    let valid: bool = db
-        .query_one(
-            "SELECT count(*)=1 AND bool_and(c.code='SUN' AND c.delisted_at IS NULL
-          AND p.price=100000000 AND p.valid_from=c.created_at)
-         FROM coins c LEFT JOIN coin_prices p ON p.coin_id=c.id",
-            &[],
-        )?
-        .try_get(0)?;
-    check(valid, "Wrong initial price or status")
+    let row = client.query_one(
+        "SELECT c.code, c.delisted_at IS NULL AS active, p.price, p.valid_from = c.created_at AS same_time
+         FROM coins c LEFT JOIN coin_prices p ON p.coin_id = c.id", &[])?;
+    assert_eq!(row.try_get::<_, &str>("code")?, "SUN");
+    assert!(row.try_get::<_, bool>("active")?);
+    assert_eq!(row.try_get::<_, i64>("price")?, 100_000_000);
+    assert!(row.try_get::<_, bool>("same_time")?);
+    Ok(())
 }

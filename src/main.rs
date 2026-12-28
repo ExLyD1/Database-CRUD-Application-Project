@@ -4,6 +4,7 @@ mod initialize_db;
 mod model;
 mod repository;
 mod service;
+mod shared;
 mod ui;
 
 fn main() {
