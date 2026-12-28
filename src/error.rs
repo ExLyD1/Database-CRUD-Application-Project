@@ -7,12 +7,15 @@ pub enum AppError {
     Input(InputError),
     Io(std::io::Error),
     InputClosed,
-    Market(&'static str),
+    Market(MarketError),
     Balance(BalanceError),
 }
 
 #[derive(Debug)]
 pub enum InputError {
+    LabelOrCodeTaken,
+    InvalidCode,
+    InvalidLabel,
     InvalidName,
     NegativeBalance,
     NameTaken,
@@ -24,6 +27,19 @@ pub enum InputError {
 #[derive(Debug)]
 pub enum BalanceError {
     InsufficientMoney
+}
+
+#[derive(Debug)]
+pub enum MarketError {
+    UnknownConsensus,
+}
+
+impl fmt::Display for MarketError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            MarketError::UnknownConsensus => write!(f, "Unknown network consensus type."),
+        }
+    }
 }
 
 impl From<postgres::Error> for AppError {
@@ -42,6 +58,9 @@ impl From<std::io::Error> for AppError {
 impl fmt::Display for InputError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            InputError::LabelOrCodeTaken => write!(f, "That name or code is already taken."),
+            InputError::InvalidCode => write!(f, "Use 2 to 6 uppercase letters, for example BTC."),
+            InputError::InvalidLabel => write!(f, "Enter a non-empty name without control characters."),
             InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
             InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
             InputError::NameTaken => write!(f, "That name is already taken."),
@@ -64,9 +83,9 @@ impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             AppError::Database(_) => write!(f, "A database error happened. Is the database running?"),
+            AppError::Market(e) => write!(f, "{e}"),
             AppError::Input(e) => write!(f, "{e}"),
             AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
-            AppError::Market(message) => write!(f, "{message}"),
             AppError::InputClosed => write!(f, "Input was closed. Bye!"),
             AppError::Balance(e) => write!(f, "{e}"),
         }
@@ -76,7 +95,11 @@ impl fmt::Display for AppError {
 fn map_db_error(e: postgres::Error) -> AppError {
     let code = e.code();
     if code == Some(&SqlState::UNIQUE_VIOLATION) {
-        AppError::Input(InputError::NameTaken)
+        match e.as_db_error().and_then(|error| error.table()) {
+            Some("networks" | "coins") => AppError::Input(InputError::LabelOrCodeTaken),
+            Some("users") => AppError::Input(InputError::NameTaken),
+            _ => AppError::Database(e),
+        }
     } else if code == Some(&SqlState::CHECK_VIOLATION) {
         AppError::Input(InputError::InvalidName)
     } else if code == Some(&SqlState::DATETIME_FIELD_OVERFLOW)
