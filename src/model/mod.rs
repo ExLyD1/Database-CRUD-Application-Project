@@ -31,3 +31,15 @@ impl MoneyOperation {
         }
     }
 }
+
+pub struct HistoryEntry {
+    pub kind: String,
+    pub balance_change_cents: i64,
+    pub created_at: String,
+}
+
+pub struct HistoryFilter {
+    pub kind: Option<MoneyOperation>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}

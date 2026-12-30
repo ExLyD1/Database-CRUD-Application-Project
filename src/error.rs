@@ -16,6 +16,8 @@ pub enum InputError {
     NegativeBalance,
     NameTaken,
     InvalidAmount,
+    InvalidDate,
+    InvalidPeriod,
 }
 
 #[derive(Debug)]
@@ -42,7 +44,9 @@ impl fmt::Display for InputError {
             InputError::InvalidName => write!(f, "The name must have 3-20 characters: letters, digits or _."),
             InputError::NegativeBalance => write!(f, "The balance cannot be negative."),
             InputError::NameTaken => write!(f, "That name is already taken."),
-            InputError::InvalidAmount => write!(f, "Enter a positive amount with at most 2 decimals, like 5 or 12.50")
+            InputError::InvalidAmount => write!(f, "Enter a positive amount with at most 2 decimals, like 5 or 12.50"),
+            InputError::InvalidDate => write!(f, "Enter a real date in the format YYYY-MM-DD, like 2026-12-26."),
+            InputError::InvalidPeriod => write!(f, "The 'from' date must not be after the 'to' date.")
         }
     }
 }
@@ -73,6 +77,10 @@ fn map_db_error(e: postgres::Error) -> AppError {
         AppError::Input(InputError::NameTaken)
     } else if code == Some(&SqlState::CHECK_VIOLATION) {
         AppError::Input(InputError::InvalidName)
+    } else if code == Some(&SqlState::DATETIME_FIELD_OVERFLOW)
+        || code == Some(&SqlState::INVALID_DATETIME_FORMAT)
+    {
+        AppError::Input(InputError::InvalidDate)
     } else {
         AppError::Database(e)
     }
