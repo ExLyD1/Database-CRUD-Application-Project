@@ -33,12 +33,14 @@ pub enum BalanceError {
 
 #[derive(Debug)]
 pub enum MarketError {
+    CoinNotActive,
     UnknownConsensus,
 }
 
 impl fmt::Display for MarketError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            MarketError::CoinNotActive => write!(f, "This coin is no longer active."),
             MarketError::UnknownConsensus => write!(f, "Unknown network consensus type."),
         }
     }

@@ -1,7 +1,7 @@
 use crate::error::{AppError, InputError};
 use crate::model::{Coin, Network};
-use crate::repository::coin::{get_coins, insert_coin};
-use crate::repository::coin_price::insert_initial_price;
+use crate::repository::coin::{get_coins, insert_coin, lock_active_coin};
+use crate::repository::coin_price::{insert_initial_price, insert_price};
 use crate::repository::network::{get_networks, insert_network};
 use postgres::Client;
 
@@ -77,4 +77,14 @@ pub fn list_coins(
     active: Option<bool>,
 ) -> Result<Vec<Coin>, AppError> {
     get_coins(client, search, network_id, active)
+}
+
+pub fn set_price(client: &mut Client, coin_id: i64, price: i64) -> Result<(), AppError> {
+    validate_price(price)?;
+
+    let mut tx = client.transaction()?;
+    lock_active_coin(&mut tx, coin_id)?;
+    insert_price(&mut tx, coin_id, price)?;
+    tx.commit()?;
+    Ok(())
 }

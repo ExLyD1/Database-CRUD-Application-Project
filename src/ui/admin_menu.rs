@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::model::{Coin, ConsensusType, Network};
-use crate::service::market::{add_coin, add_network, list_coins, list_networks};
+use crate::service::market::{add_coin, add_network, list_coins, list_networks, set_price};
 use crate::shared::helpers::format_price;
 use crate::ui::input::{read_choice, read_price_eur, read_text};
 use postgres::Client;
@@ -12,13 +12,15 @@ pub fn admin_menu(client: &mut Client) -> Result<(), AppError> {
         println!("2. List networks");
         println!("3. Add coin");
         println!("4. List or search coins");
+        println!("5. Set price");
         println!("0. Back");
 
-        let result = match read_choice("Your input: ", 0, 4)? {
+        let result = match read_choice("Your input: ", 0, 5)? {
             1 => register_network(client),
             2 => show_networks(client),
             3 => register_coin(client),
             4 => show_coins(client),
+            5 => change_price(client),
             _ => return Ok(()),
         };
 
@@ -127,5 +129,29 @@ fn show_coins(client: &mut Client) -> Result<(), AppError> {
     };
     let coins = list_coins(client, &search, network_id, active)?;
     print_coins(&coins);
+    Ok(())
+}
+
+fn pick_active_coin(client: &mut Client) -> Result<Option<Coin>, AppError> {
+    let search = read_text("Active coin name or symbol (Enter for all): ")?;
+    let coins = list_coins(client, &search, None, Some(true))?;
+    print_coins(&coins);
+    if coins.is_empty() {
+        return Ok(None);
+    }
+    let choice = read_choice("Coin number (0 cancels): ", 0, coins.len() as i64)?;
+    if choice == 0 {
+        return Ok(None);
+    }
+    let index = (choice - 1) as usize;
+    Ok(coins.get(index).cloned())
+}
+
+fn change_price(client: &mut Client) -> Result<(), AppError> {
+    if let Some(coin) = pick_active_coin(client)? {
+        let price = read_price_eur("New price in EUR: ")?;
+        set_price(client, coin.id, price)?;
+        println!("{} now costs {} EUR.", coin.code, format_price(price));
+    }
     Ok(())
 }

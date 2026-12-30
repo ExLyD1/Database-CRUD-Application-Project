@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, MarketError};
 use crate::model::Coin;
 use postgres::GenericClient;
 
@@ -46,4 +46,16 @@ pub fn get_coins<T: GenericClient>(
         });
     }
     Ok(coins)
+}
+
+// Price changes, trades and delisting must lock the same coin first.
+pub fn lock_active_coin<T: GenericClient>(client: &mut T, coin_id: i64) -> Result<(), AppError> {
+    let row = client.query_opt(
+        "SELECT id FROM coins WHERE id = $1 AND delisted_at IS NULL FOR UPDATE",
+        &[&coin_id],
+    )?;
+    if row.is_none() {
+        return Err(AppError::Market(MarketError::CoinNotActive));
+    }
+    Ok(())
 }

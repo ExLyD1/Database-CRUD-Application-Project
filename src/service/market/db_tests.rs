@@ -117,3 +117,34 @@ fn search_and_filter() -> Result<(), AppError> {
     assert!(list_coins(&mut client, "", None, Some(false))?.is_empty());
     Ok(())
 }
+
+fn test_coin_id(client: &mut Client) -> Result<i64, AppError> {
+    let row = client.query_one("SELECT id FROM coins WHERE code = 'SUN'", &[])?;
+    Ok(row.try_get("id")?)
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn price_history() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    create_test_coin(&mut client)?;
+    let id = test_coin_id(&mut client)?;
+    assert!(set_price(&mut client, id, 0).is_err());
+    set_price(&mut client, id, 123_456_789)?;
+    let coins = list_coins(&mut client, "SUN", None, None)?;
+    assert_eq!(coins.first().map(|coin| coin.price), Some(123_456_789));
+
+    client.execute("UPDATE coins SET delisted_at = now() WHERE id = $1", &[&id])?;
+    assert!(set_price(&mut client, id, 50).is_err());
+
+    let rows = client.query(
+        "SELECT price FROM coin_prices WHERE coin_id = $1 ORDER BY valid_from",
+        &[&id],
+    )?;
+    let mut prices: Vec<i64> = Vec::new();
+    for row in rows {
+        prices.push(row.try_get("price")?);
+    }
+    assert_eq!(prices, vec![100_000_000, 123_456_789]);
+    Ok(())
+}
