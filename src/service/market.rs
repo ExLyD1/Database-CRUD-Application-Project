@@ -1,5 +1,6 @@
 use crate::error::{AppError, InputError};
-use crate::repository::network::insert_network;
+use crate::model::Network;
+use crate::repository::network::{get_networks, insert_network};
 use postgres::Client;
 
 #[cfg(test)]
@@ -35,4 +36,8 @@ pub fn add_network(
         "proof_of_work"
     };
     insert_network(client, label.trim(), code, consensus)
+}
+
+pub fn list_networks(client: &mut Client) -> Result<Vec<Network>, AppError> {
+    get_networks(client)
 }

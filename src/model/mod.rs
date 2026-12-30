@@ -15,6 +15,8 @@ pub struct Network {
     pub label: String,
     pub code: String,
     pub consensus: ConsensusType,
+    pub active_coin_count: i64,
+    pub delisted_coin_count: i64,
     pub created_at: String,
 }
 

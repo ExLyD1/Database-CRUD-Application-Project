@@ -7,6 +7,7 @@ pub enum AppError {
     Input(InputError),
     Io(std::io::Error),
     InputClosed,
+    Market(MarketError),
     Balance(BalanceError),
 }
 
@@ -26,6 +27,19 @@ pub enum InputError {
 #[derive(Debug)]
 pub enum BalanceError {
     InsufficientMoney
+}
+
+#[derive(Debug)]
+pub enum MarketError {
+    UnknownConsensus,
+}
+
+impl fmt::Display for MarketError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            MarketError::UnknownConsensus => write!(f, "Unknown network consensus type."),
+        }
+    }
 }
 
 impl From<postgres::Error> for AppError {
@@ -69,6 +83,7 @@ impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             AppError::Database(_) => write!(f, "A database error happened. Is the database running?"),
+            AppError::Market(e) => write!(f, "{e}"),
             AppError::Input(e) => write!(f, "{e}"),
             AppError::Io(_) => write!(f, "Cannot read from or write to the terminal."),
             AppError::InputClosed => write!(f, "Input was closed. Bye!"),

@@ -40,3 +40,31 @@ fn add_network_and_reject_duplicates() -> Result<(), AppError> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn network_counts_and_order() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    assert!(list_networks(&mut client)?.is_empty());
+    add_network(&mut client, "Willow", "WIL", false)?;
+    add_network(&mut client, "Aurora", "AUR", true)?;
+    let row = client.query_one("SELECT id FROM networks WHERE code = 'AUR'", &[])?;
+    let id: i64 = row.try_get("id")?;
+    client.execute("INSERT INTO coins (label, code, network_id, delisted_at)
+                    VALUES ('Sun', 'SUN', $1, NULL), ('Moon', 'MOON', $1, NULL), ('Comet', 'CMT', $1, now())", &[&id])?;
+
+    let networks = list_networks(&mut client)?;
+    let mut counts = Vec::new();
+    for network in networks {
+        counts.push((
+            network.code,
+            network.active_coin_count,
+            network.delisted_coin_count,
+        ));
+    }
+    assert_eq!(
+        counts,
+        vec![("AUR".to_string(), 2, 1), ("WIL".to_string(), 0, 0)]
+    );
+    Ok(())
+}
