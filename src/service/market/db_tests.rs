@@ -68,3 +68,34 @@ fn network_counts_and_order() -> Result<(), AppError> {
     );
     Ok(())
 }
+
+fn create_test_coin(client: &mut Client) -> Result<i64, AppError> {
+    add_network(client, "Aurora", "AUR", true)?;
+    let row = client.query_one("SELECT id FROM networks WHERE code = 'AUR'", &[])?;
+    let network_id = row.try_get("id")?;
+    add_coin(client, "Sunrise", "SUN", network_id, 100_000_000)?;
+    Ok(network_id)
+}
+
+#[test]
+#[ignore = "requires local PostgreSQL"]
+fn initial_price_and_constraints() -> Result<(), AppError> {
+    let mut client = test_db()?;
+    let network = create_test_coin(&mut client)?;
+    assert!(add_coin(&mut client, "Sunrise", "ABC", network, 1).is_err());
+    assert!(add_coin(&mut client, "Moon", "SUN", network, 1).is_err());
+    assert!(matches!(
+        add_coin(&mut client, "Missing", "NEW", -1, 100),
+        Err(AppError::Input(InputError::NetworkNotFound))
+    ));
+    assert!(add_coin(&mut client, "Invalid", "INV", network, 0).is_err());
+
+    let row = client.query_one(
+        "SELECT c.code, c.delisted_at IS NULL AS active, p.price, p.valid_from = c.created_at AS same_time
+         FROM coins c LEFT JOIN coin_prices p ON p.coin_id = c.id", &[])?;
+    assert_eq!(row.try_get::<_, &str>("code")?, "SUN");
+    assert!(row.try_get::<_, bool>("active")?);
+    assert_eq!(row.try_get::<_, i64>("price")?, 100_000_000);
+    assert!(row.try_get::<_, bool>("same_time")?);
+    Ok(())
+}

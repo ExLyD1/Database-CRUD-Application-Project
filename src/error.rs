@@ -13,6 +13,8 @@ pub enum AppError {
 
 #[derive(Debug)]
 pub enum InputError {
+    NetworkNotFound,
+    InvalidPrice,
     LabelOrCodeTaken,
     InvalidCode,
     InvalidLabel,
@@ -58,6 +60,8 @@ impl From<std::io::Error> for AppError {
 impl fmt::Display for InputError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            InputError::NetworkNotFound => write!(f, "Select an existing network."),
+            InputError::InvalidPrice => write!(f, "Enter a positive EUR price with up to 8 decimals, like 0.125."),
             InputError::LabelOrCodeTaken => write!(f, "That name or code is already taken."),
             InputError::InvalidCode => write!(f, "Use 2 to 6 uppercase letters, for example BTC."),
             InputError::InvalidLabel => write!(f, "Enter a non-empty name without control characters."),
@@ -100,6 +104,10 @@ fn map_db_error(e: postgres::Error) -> AppError {
             Some("users") => AppError::Input(InputError::NameTaken),
             _ => AppError::Database(e),
         }
+    } else if code == Some(&SqlState::FOREIGN_KEY_VIOLATION)
+        && e.as_db_error().and_then(|error| error.constraint()) == Some("coins_network_id_fkey")
+    {
+        AppError::Input(InputError::NetworkNotFound)
     } else if code == Some(&SqlState::CHECK_VIOLATION) {
         AppError::Input(InputError::InvalidName)
     } else if code == Some(&SqlState::DATETIME_FIELD_OVERFLOW)

@@ -1,5 +1,7 @@
 use crate::error::{AppError, InputError};
 use crate::model::Network;
+use crate::repository::coin::insert_coin;
+use crate::repository::coin_price::insert_initial_price;
 use crate::repository::network::{get_networks, insert_network};
 use postgres::Client;
 
@@ -40,4 +42,30 @@ pub fn add_network(
 
 pub fn list_networks(client: &mut Client) -> Result<Vec<Network>, AppError> {
     get_networks(client)
+}
+
+fn validate_price(price: i64) -> Result<(), AppError> {
+    if price <= 0 {
+        return Err(AppError::Input(InputError::InvalidPrice));
+    }
+    Ok(())
+}
+
+pub fn add_coin(
+    client: &mut Client,
+    label: &str,
+    code: &str,
+    network_id: i64,
+    price: i64,
+) -> Result<(), AppError> {
+    validate_label(label)?;
+    validate_code(code)?;
+    validate_price(price)?;
+
+    // Both tables use now(), so the coin and its first price share a timestamp.
+    let mut tx = client.transaction()?;
+    let coin_id = insert_coin(&mut tx, label.trim(), code, network_id)?;
+    insert_initial_price(&mut tx, coin_id, price)?;
+    tx.commit()?;
+    Ok(())
 }
