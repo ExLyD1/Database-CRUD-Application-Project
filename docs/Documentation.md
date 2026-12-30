@@ -115,11 +115,12 @@ Easter egg: TODO(team) (the lecturer likes one).
 
 | Member                      | Done                                                                                                                                                                                    |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TODO(you) Oleksandr         | project set-up and architecture, database schema, error handling, accounts (register, pick account), deposit and withdraw, transaction history, portfolio, documentation of these parts |
-| TODO(team) Aktan Beishekeev | networks, coins, prices, delisting (admin)                                                                                                                                              |
-| TODO(team)                  | buying and selling, analyst reports                                                                                                                                                     |
+| Oleksandr (`ExLyD1_qq`)     | requirements draft, project set-up (Cargo, Docker, layered skeleton), database schema, `AppError` and connection, `initialize_db`, input helpers, accounts (register, pick account), deposit and withdraw, transaction history, portfolio, this documentation |
+| Aktan Beishekeev            | admin features: add and list networks, add coin, list and search coins, set price, delist coin with buy-backs; code review of the account and money pull requests |
+| Count3rzz                   | buying coins: first part of the repository code (`repository/trading.rs`, branch `feat/buy-coin`, not merged yet) |
+| Not done                    | selling coins, analyst reports (top coins, top gainers and losers) |
 
-TODO(you): check this table against the real git history (`git shortlog -sn`) and fix it. Be honest; the lecturer will ask each member.
+The git history shows two names for Oleksandr: `ExLyD1_qq` (commits) and `Oleksandr Yakhnii` (merge commits made on GitHub). It is the same person. TODO(team): update this table when buy, sell and the analyst features are merged.
 
 ### 4.2 Lessons learned
 
