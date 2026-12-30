@@ -82,7 +82,13 @@ pub fn update_user_balance<T: GenericClient>(client: &mut T, user_id: i64, sum: 
             let tx_row = client.query_opt("
             UPDATE users SET balance = balance - $1 WHERE id = $2 AND balance >= $1 RETURNING id, name, balance;
             ", &[&sum, &user_id])?;
-            let Some(row) = tx_row else { return Ok(None);};
+            let Some(row) = tx_row else {
+                // no row: the user is gone, or a parallel withdrawal took the money
+                return match find_user_by_id(client, user_id)? {
+                    Some(_) => Err(AppError::Balance(BalanceError::InsufficientMoney)),
+                    None => Ok(None),
+                };
+            };
             User { 
                 id: row.try_get("id")?, 
                 name: row.try_get("name")?, 
