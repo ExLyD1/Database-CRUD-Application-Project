@@ -17,3 +17,17 @@ pub struct Network {
     pub consensus: ConsensusType,
     pub created_at: String,
 }
+
+pub enum MoneyOperation {
+    Deposit,
+    Withdraw
+}
+
+impl MoneyOperation {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MoneyOperation::Deposit => "deposit",
+            MoneyOperation::Withdraw => "withdraw",
+        }
+    }
+}

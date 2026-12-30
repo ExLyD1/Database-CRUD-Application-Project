@@ -14,8 +14,8 @@ pub fn main_menu(client: &mut Client) -> Result<(), AppError> {
 
         match read_choice("Your input: ", 0, 3)? {
             1 => {
-                if let Some(user) = pick_account(client)? {
-                    user_menu(&user)?;
+                if let Some(mut user) = pick_account(client)? {
+                    user_menu(client, &mut user)?;
                 }
             }
             2 | 3 => println!("Coming soon... the developers are still on a coffee break."),
