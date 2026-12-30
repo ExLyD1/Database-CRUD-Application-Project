@@ -15,7 +15,17 @@ pub fn read_text(prompt: &str) -> Result<String, AppError> {
 
 }
 
-pub fn read_i64(prompt: &str) -> Result<i64, AppError> { 
+pub fn read_choice(prompt: &str, min: i64, max: i64) -> Result<i64, AppError> {
+    loop {
+        let n = read_i64(prompt)?;
+        if n >= min && n <= max {
+            return Ok(n);
+        }
+        println!("Please choose a number from {min} to {max}.");
+    }
+}
+
+pub fn read_i64(prompt: &str) -> Result<i64, AppError> {
     loop {
         let text = read_text(prompt)?;
 
