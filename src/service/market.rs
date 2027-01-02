@@ -1,26 +1,13 @@
 use crate::error::{AppError, InputError};
 use crate::model::Network;
 use crate::repository::network::{get_networks, insert_network};
+use crate::service::utils::{validate_code, validate_label};
 use postgres::Client;
 
 #[cfg(test)]
 mod db_tests;
 #[cfg(test)]
 mod tests;
-
-fn validate_label(label: &str) -> Result<(), AppError> {
-    if label.trim().is_empty() || label.chars().any(|c| c.is_control()) {
-        return Err(AppError::Input(InputError::InvalidLabel));
-    }
-    Ok(())
-}
-
-fn validate_code(code: &str) -> Result<(), AppError> {
-    if !(2..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_uppercase()) {
-        return Err(AppError::Input(InputError::InvalidCode));
-    }
-    Ok(())
-}
 
 pub fn add_network(
     client: &mut Client,

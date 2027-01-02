@@ -1,8 +1,7 @@
 use crate::error::AppError;
-use crate::ui::account_menu::pick_account;
-use crate::ui::admin_menu::admin_menu;
-use crate::ui::input::read_choice;
-use crate::ui::user_menu::user_menu;
+use crate::ui::{
+    account_menu::pick_account, admin_menu::admin_menu, input::read_choice, user_menu::user_menu,
+};
 use postgres::Client;
 
 pub fn main_menu(client: &mut Client) -> Result<(), AppError> {
