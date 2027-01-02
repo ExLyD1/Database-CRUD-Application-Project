@@ -22,7 +22,8 @@ pub enum InputError {
 
 #[derive(Debug)]
 pub enum BalanceError {
-    InsufficientMoney
+    InsufficientMoney,
+    TooMuchMoney,
 }
 
 impl From<postgres::Error> for AppError {
@@ -55,6 +56,7 @@ impl fmt::Display for BalanceError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             BalanceError::InsufficientMoney => write!(f, "Insufficient money on your balance to procedure the following operation."),
+            BalanceError::TooMuchMoney => write!(f, "The amount of money is too large to calculate."),
         }
     }
 }

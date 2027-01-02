@@ -43,3 +43,17 @@ pub struct HistoryFilter {
     pub from: Option<String>,
     pub to: Option<String>,
 }
+
+pub struct PortfolioEntry {
+    pub coin_code: String,
+    pub network_code: String,
+    pub amount: i64,
+    pub price: i64,
+    pub value_cents: i64,
+}
+
+pub struct Portfolio {
+    pub balance_cents: i64,
+    pub entries: Vec<PortfolioEntry>,
+    pub total_cents: i64,
+}

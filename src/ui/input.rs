@@ -1,6 +1,6 @@
 use crate::error::{AppError, InputError};
 use std::io::{self, Write};
-use crate::service::money::parse_eur;
+use crate::service::utils::parse_eur;
 
 pub fn read_text(prompt: &str) -> Result<String, AppError> {
     print!("{}", prompt);
