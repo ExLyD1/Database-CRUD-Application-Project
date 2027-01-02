@@ -1,15 +1,15 @@
 use crate::error::AppError;
-use crate::model::BuyBack;
+use crate::model::TradeTransaction;
 use postgres::GenericClient;
 
-pub fn insert_buy_back<T: GenericClient>(
+pub fn insert_trade_transaction<T: GenericClient>(
     client: &mut T,
-    buy_back: &BuyBack,
+    trade: &TradeTransaction,
 ) -> Result<(), AppError> {
     client.execute(
         "INSERT INTO trade_transactions (type, user_id, coin_id, amount, price, total_cents, created_at)
-         VALUES ('buy_back', $1, $2, $3, $4, $5, clock_timestamp())",
-        &[&buy_back.user_id, &buy_back.coin_id, &buy_back.amount, &buy_back.price, &buy_back.total_cents],
+         VALUES ($1::text::trade_type, $2, $3, $4, $5, $6, clock_timestamp())",
+        &[&trade.trade_type, &trade.user_id, &trade.coin_id, &trade.amount, &trade.price, &trade.total_cents],
     )?;
     Ok(())
 }

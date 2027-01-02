@@ -61,7 +61,8 @@ pub struct CoinHolding {
     pub amount: i64,
 }
 
-pub struct BuyBack {
+pub struct TradeTransaction {
+    pub trade_type: &'static str,
     pub user_id: i64,
     pub coin_id: i64,
     pub amount: i64,

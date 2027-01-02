@@ -1,11 +1,11 @@
 use crate::error::{AppError, InputError, MarketError};
-use crate::model::{BuyBack, Coin, MoneyOperation, Network};
+use crate::model::{Coin, MoneyOperation, Network, TradeTransaction};
 use crate::repository::account::update_user_balance;
 use crate::repository::coin::{get_coins, insert_coin, lock_active_coin, mark_coin_delisted};
 use crate::repository::coin_price::{get_latest_price, insert_initial_price, insert_price};
 use crate::repository::network::{get_networks, insert_network};
-use crate::repository::trade::insert_buy_back;
-use crate::repository::user_coin::{delete_holding, get_coin_holdings};
+use crate::repository::trade::insert_trade_transaction;
+use crate::repository::user_coin::{remove_user_coins, get_coin_holdings};
 use postgres::Client;
 
 #[cfg(test)]
@@ -115,7 +115,8 @@ pub fn delist_coin(client: &mut Client, coin_id: i64) -> Result<usize, AppError>
 
     for holding in &holdings {
         let total_cents = calculate_buy_back_cents(holding.amount, price)?;
-        let buy_back = BuyBack {
+        let trade = TradeTransaction {
+            trade_type: "buy_back",
             user_id: holding.user_id,
             coin_id,
             amount: holding.amount,
@@ -133,8 +134,8 @@ pub fn delist_coin(client: &mut Client, coin_id: i64) -> Result<usize, AppError>
         if user.is_none() {
             return Err(AppError::Market(MarketError::HoldingChanged));
         }
-        insert_buy_back(&mut tx, &buy_back)?;
-        delete_holding(&mut tx, &buy_back)?;
+        insert_trade_transaction(&mut tx, &trade)?;
+        remove_user_coins(&mut tx, holding.user_id, coin_id, holding.amount)?;
     }
 
     mark_coin_delisted(&mut tx, coin_id)?;

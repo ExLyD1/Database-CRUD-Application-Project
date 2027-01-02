@@ -1,5 +1,5 @@
 use crate::error::{AppError, MarketError};
-use crate::model::{BuyBack, CoinHolding};
+use crate::model::CoinHolding;
 use postgres::GenericClient;
 
 pub fn get_coin_holdings<T: GenericClient>(
@@ -21,13 +21,15 @@ pub fn get_coin_holdings<T: GenericClient>(
     Ok(holdings)
 }
 
-pub fn delete_holding<T: GenericClient>(
+pub fn remove_user_coins<T: GenericClient>(
     client: &mut T,
-    buy_back: &BuyBack,
+    user_id: i64,
+    coin_id: i64,
+    amount: i64,
 ) -> Result<(), AppError> {
     let removed = client.execute(
         "DELETE FROM user_coins WHERE user_id = $1 AND coin_id = $2 AND amount = $3",
-        &[&buy_back.user_id, &buy_back.coin_id, &buy_back.amount],
+        &[&user_id, &coin_id, &amount],
     )?;
     if removed != 1 {
         return Err(AppError::Market(MarketError::HoldingChanged));
