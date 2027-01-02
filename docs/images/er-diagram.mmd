@@ -1,0 +1,58 @@
+erDiagram
+    users ||--o{ user_coins : owns
+    users ||--o{ money_transactions : "deposits and withdrawals"
+    users ||--o{ trade_transactions : makes
+    networks ||--o{ coins : hosts
+    coins ||--o{ user_coins : "is held in"
+    coins ||--o{ coin_prices : "is priced by"
+    coins ||--o{ trade_transactions : "is traded in"
+
+    users {
+        bigint id PK
+        text name "3-20 chars, unique ignoring case"
+        bigint balance "cents, >= 0"
+    }
+    networks {
+        bigint id PK
+        text label UK
+        text code UK "2-6 capital letters"
+        consensus_type consensus
+        timestamptz created_at
+    }
+    coins {
+        bigint id PK
+        text label UK
+        text code UK "2-6 capital letters"
+        timestamptz delisted_at "NULL = active"
+        timestamptz created_at
+        bigint network_id FK
+    }
+    user_coins {
+        bigint id PK
+        bigint amount "x10^8, > 0"
+        bigint user_id FK
+        bigint coin_id FK
+    }
+    coin_prices {
+        bigint id PK
+        bigint price "x10^8, > 0"
+        timestamptz valid_from
+        bigint coin_id FK
+    }
+    money_transactions {
+        bigint id PK
+        money_type type "deposit or withdraw"
+        bigint amount "cents, > 0"
+        timestamptz created_at
+        bigint user_id FK
+    }
+    trade_transactions {
+        bigint id PK
+        trade_type type "buy, sell or buy_back"
+        bigint amount "x10^8, > 0"
+        bigint price "x10^8, > 0"
+        bigint total_cents ">= 0"
+        timestamptz created_at
+        bigint user_id FK
+        bigint coin_id FK
+    }
