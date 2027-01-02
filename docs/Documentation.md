@@ -39,7 +39,7 @@ _The diagram source is `images/er-diagram.mmd` (Mermaid)._
 | Coin and network codes are 2-6 capital letters                            | database                 | `CHECK(code ~ '^[A-Z]{2,6}$')`                                                          |
 | Names and codes of networks and coins are unique                          | database                 | `UNIQUE`                                                                                |
 | Consensus type, money type, trade type have fixed values                  | database                 | enum types `consensus_type`, `money_type`, `trade_type`                                 |
-| Amounts, prices and totals are positive                                   | database                 | `CHECK(amount > 0)`, `CHECK(price > 0)`, `CHECK(total_cents >= 0)`                      |
+| Amounts and prices are positive; trade totals are zero or more            | database                 | `CHECK(amount > 0)`, `CHECK(price > 0)`, `CHECK(total_cents >= 0)`                      |
 | A user owns one row per coin                                              | database                 | unique index on `(user_id, coin_id)`; zero amounts are not stored (`amount > 0`)        |
 | A coin has one price per moment                                           | database                 | `UNIQUE (coin_id, valid_from)`                                                          |
 | A coin, network or history row cannot be deleted while others refer to it | database                 | `ON DELETE RESTRICT` on every foreign key except `user_coins.user_id`                   |
